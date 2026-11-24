@@ -47,6 +47,7 @@ class SegmentVDJCAlignerNT:
                     alignments=alignments,
                     segment_start=v_segment_alignment.segment_start,
                     segment_end=v_segment_alignment.segment_end,
+                    query=v_segment_alignment.query,
                 )
             )
         return results

@@ -595,11 +595,17 @@ AlignmentEntry = TypeVar("AlignmentEntry", AlignmentEntryNT, AlignmentEntryAA)
 
 @dataclass
 class AlignmentSegment(Generic[AlignmentEntry]):
-    """V gene alignments of a domain found in the query by the segment aligner."""
+    """
+    V gene alignments of a domain found in the query by the segment aligner.
+
+    The domain is query[segment_start:segment_end]. The query is reverse complemented if the domains were found on the
+    opposite strand, as in single domain numbering.
+    """
 
     segment_start: int
     segment_end: int
     alignments: Sequence[AlignmentEntry]
+    query: str
     best_alignment: AlignmentEntry = field(init=False)
 
     def __post_init__(self):
@@ -623,20 +629,28 @@ class AlignmentsAA:
 
 @dataclass
 class SegmentAlignmentsNT:
-    """Alignments of a domain found in query[segment_start:segment_end]."""
+    """
+    Alignments of a domain found in query[segment_start:segment_end]. The query is reverse complemented if the domains
+    were found on the opposite strand, as in single domain numbering.
+    """
 
     alignments: AlignmentsNT
     segment_start: int
     segment_end: int
+    query: str
 
 
 @dataclass
 class SegmentAlignmentsAA:
-    """Alignments of a domain found in query[segment_start:segment_end]."""
+    """
+    Alignments of a domain found in query[segment_start:segment_end]. The query is reverse complemented if the domains
+    were found on the opposite strand, as in single domain numbering.
+    """
 
     alignments: AlignmentsAA
     segment_start: int
     segment_end: int
+    query: str
 
 
 @dataclass

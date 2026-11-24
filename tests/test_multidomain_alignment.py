@@ -168,6 +168,34 @@ class TestMultiDomainAlignments:
                     domain.c_call == expected_genes[f"domain_{i + 1}"]["c_call"]
                 ), f"Expected C call {expected_genes[f'domain_{i + 1}']['c_call']}, got {domain.c_call}"
 
+    def test_reverse_complemented_scfv_nucleotide(self, riot_nt: MultidomainRiotNumberingNT):
+        """
+        Domains of a reverse complemented query are found in the reverse complemented query, as in single domain
+        numbering: query_sequence is reverse complemented and segment positions refer to it.
+        """
+        scfv_nt_sequence = (
+            "GAGGTGCAGCTGGTGGAGTCTGGGGGAGGCTTGGTCCAGCCTGGGGGGTCCCTGAGACTCTCCTGTGCAGCCTCTGGATTCACCTTTAGCAGCTATGCCATGAGCTGGGTCCGCCAGGCTCCAGGCAAGGGGCTGGAGTGGGTGGCAGTTATATCATATGATGGAAGTAATAAATACTATGCAGACTCCGTGAAGGGCCGATTCACCATCTCCAGAGACAACGCCAAGAACTCACTGTATCTGCAAATGAACAGCCTGAGAGCCGAGGACACGGCTGTGTATTACTGTGCGAGAGATCGGGGGAGGAACGGTTATGATGCTTTTGATATCTGGGGCCAAGGGACAATGGTCACCGTCTCTTCAG"
+            "GGTGGCGGTTCAGGCGGAGGTGGCTCTGGCGGTGGCGGATCG"
+            "GACATCCAGATGACCCAGTCTCCATCCTCCCTGTCTGCATCTGTAGGAGACAGAGTCACCATCACTTGCCGGGCAAGTCAGGGCATTAGCAGTTGGCTGGCCTGGTATCAGCAGAAACCAGGGAAAGCCCCTAAGCTCCTGATCTATGCTGCATCCAGTTTGCAAAGTGGGGTCCCATCAAGGTTCAGTGGCAGTGGATCTGGGACAGATTTCACTCTCACCATCAGCAGTCTGCAACCTGAAGATTTTGCAACTTACTACTGTCAGCAAGCTAACAGCTTCCCTTATACGTTCGGCCAAGGGACCAAGGTGGAAATCAAACGG"
+        )
+        rev_comp_sequence = scfv_nt_sequence[::-1].translate(str.maketrans("ACGT", "TGCA"))
+
+        forward = riot_nt.run_on_sequence("anti_HER2_scFv", scfv_nt_sequence)
+        reverse = riot_nt.run_on_sequence("anti_HER2_scFv_rev_comp", rev_comp_sequence)
+
+        assert [domain.v_call for domain in reverse] == [domain.v_call for domain in forward]
+        assert [domain.j_call for domain in reverse] == [domain.j_call for domain in forward]
+        for forward_domain, domain in zip(forward, reverse):
+            assert forward_domain.rev_comp is False
+            assert domain.rev_comp is True
+            assert domain.query_sequence == scfv_nt_sequence
+            assert domain.segment_start is not None
+            assert domain.query_sequence[domain.segment_start - 1 : domain.segment_end] == domain.sequence
+            assert (domain.segment_start, domain.segment_end) == (
+                forward_domain.segment_start,
+                forward_domain.segment_end,
+            )
+
     def test_simple_scfv_with_constant_region(self, riot_aa: MultidomainRiotNumberingAA):
         """Test a simpler scFv with part of constant region for better recognition."""
         # Single scFv with extended constant region (more realistic for API testing)

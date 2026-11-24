@@ -73,6 +73,8 @@ class MultidomainRiotNumberingNT:
         -----------
         SegmentedAirrRearrangementEntryNT object of every domain with alignment results (Extended AIRR format) and
         the domain position in the query sequence. A single entry without alignments if no domain is found.
+        If the domains are found on the opposite strand, the query is reverse complemented, as in single domain
+        numbering: query_sequence is the reverse complemented query, segment positions refer to it and rev_comp is True.
         """
         query_sequence = query_sequence.upper().replace("U", "T")
 
@@ -91,7 +93,7 @@ class MultidomainRiotNumberingNT:
                 sequence_header=header,
                 sequence=sequence,
                 numbering_scheme=scheme.value,
-                query_sequence=query_sequence,
+                query_sequence=domain.query,
                 segment_start=domain.segment_start + 1,
                 segment_end=domain.segment_end,
             )
@@ -159,12 +161,12 @@ class MultidomainRiotNumberingAA:
 
         results = []
         for domain in domains:
-            sequence_aa = query_sequence[domain.segment_start : domain.segment_end]
+            sequence_aa = domain.query[domain.segment_start : domain.segment_end]
             rearrangement = SegmentedAirrRearrangementEntryAA(
                 sequence_header=header,
                 sequence_aa=sequence_aa,
                 numbering_scheme=scheme.value,
-                query_sequence=query_sequence,
+                query_sequence=domain.query,
                 segment_start=domain.segment_start + 1,
                 segment_end=domain.segment_end,
             )

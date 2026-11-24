@@ -188,7 +188,7 @@ class SegmentGeneAligner:  # pylint: disable=too-many-instance-attributes
 
         return align_segments(
             prefiltering_result.segments,
-            len(query),
+            strand_query(prefiltering_result),
             lambda segment, start, end: self._align_segment_genes(
                 segment, query[start:end], prefiltering_result.rev_comp_query[start:end]
             ),
@@ -343,14 +343,23 @@ class SegmentGeneAlignerAA:  # pylint: disable=too-many-instance-attributes
 
         return align_segments(
             prefiltering_result.segments,
-            len(query),
+            query,
             lambda segment, start, end: self._align_segment_genes_aa(segment, query[start:end]),
         )
 
 
+def strand_query(prefiltering_result: SpeciesPrefilteringSegmentResult) -> str:
+    """
+    Query of the strand the segments were found on: the reverse complemented query if they are on the opposite strand.
+    Prefiltering returns segments of one strand only.
+    """
+    is_rev_comp = any(gene.rev_comp for segment in prefiltering_result.segments for gene in segment.matching_genes)
+    return prefiltering_result.rev_comp_query if is_rev_comp else prefiltering_result.query
+
+
 def align_segments(
     segments: Sequence[SegmentMatch],
-    query_length: int,
+    query: str,
     align_segment: Callable[[SegmentMatch, int, int], Sequence[AlignmentEntry]],
 ) -> list[AlignmentSegment[AlignmentEntry]]:
     """
@@ -358,9 +367,10 @@ def align_segments(
 
     Segments are aligned starting from the last one, so a segment without alignments (e.g. a spurious
     prefiltering match in a constant region) is dropped and the preceding segment extends over it.
+    Segment positions refer to the query of the strand the segments were found on.
     """
     segment_alignments: list[AlignmentSegment[AlignmentEntry]] = []
-    segment_end = query_length
+    segment_end = len(query)
 
     for segment in reversed(segments):
         if segment.segment_start >= segment_end:
@@ -369,7 +379,9 @@ def align_segments(
         alignments = align_segment(segment, segment.segment_start, segment_end)
         if alignments:
             segment_alignments.append(
-                AlignmentSegment(segment_start=segment.segment_start, segment_end=segment_end, alignments=alignments)
+                AlignmentSegment(
+                    segment_start=segment.segment_start, segment_end=segment_end, alignments=alignments, query=query
+                )
             )
             segment_end = segment.segment_start
 
