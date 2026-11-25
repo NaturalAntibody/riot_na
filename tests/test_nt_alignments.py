@@ -25,7 +25,7 @@ def test_produce_nt_alignments():
     assert alignments.v.alignment_score == 439.39323084579206
     assert alignments.v.seq_identity == 0.9896907216494846
     assert alignments.v.log10_e_value == pytest.approx(-123.77384701997289)
-    assert domain.segment_start == 99
+    assert domain.segment_start == 0  # the first domain starts at the query start, with the leader before the V
     assert alignments.v.q_start == 111 - domain.segment_start
     assert alignments.v.q_end == 402 - domain.segment_start
     assert alignments.v.q_len == 291

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import Callable, Optional, Sequence
@@ -186,13 +187,14 @@ class SegmentGeneAligner:  # pylint: disable=too-many-instance-attributes
         # Get segment-centric prefiltering results
         prefiltering_result = self._prefilter(query, both_strains)
 
-        return align_segments(
+        segment_alignments = align_segments(
             prefiltering_result.segments,
             strand_query(prefiltering_result),
             lambda segment, start, end: self._align_segment_genes(
                 segment, query[start:end], prefiltering_result.rev_comp_query[start:end]
             ),
         )
+        return adjust_segments_starts(segment_alignments)
 
 
 class SegmentGeneAlignerAA:  # pylint: disable=too-many-instance-attributes
@@ -341,11 +343,12 @@ class SegmentGeneAlignerAA:  # pylint: disable=too-many-instance-attributes
         # Get segment-centric prefiltering results (AA doesn't use rev comp)
         prefiltering_result = self._prefilter(query)
 
-        return align_segments(
+        segment_alignments = align_segments(
             prefiltering_result.segments,
             query,
             lambda segment, start, end: self._align_segment_genes_aa(segment, query[start:end]),
         )
+        return adjust_segments_starts(segment_alignments)
 
 
 def strand_query(prefiltering_result: SpeciesPrefilteringSegmentResult) -> str:
@@ -363,10 +366,15 @@ def align_segments(
     align_segment: Callable[[SegmentMatch, int, int], Sequence[AlignmentEntry]],
 ) -> list[AlignmentSegment[AlignmentEntry]]:
     """
-    Align each segment from its start to the start of the next segment.
+    Align each segment from its start to the extended start of the V alignment of the next segment.
 
     Segments are aligned starting from the last one, so a segment without alignments (e.g. a spurious
     prefiltering match in a constant region) is dropped and the preceding segment extends over it.
+    The preceding segment ends where the best V alignment of the next segment starts, extended to the N-terminus
+    (see extended_v_alignment_start), not at the segment start estimated by prefiltering: k-mer matches of the next
+    segment can reach into the preceding one, which would cut off its CDR3 and J.
+    The next segment is still aligned from its prefiltering start, so segments can overlap:
+    adjust_segments_starts moves the segment starts afterwards.
     Segment positions refer to the query of the strand the segments were found on.
     """
     segment_alignments: list[AlignmentSegment[AlignmentEntry]] = []
@@ -378,14 +386,91 @@ def align_segments(
 
         alignments = align_segment(segment, segment.segment_start, segment_end)
         if alignments:
-            segment_alignments.append(
-                AlignmentSegment(
-                    segment_start=segment.segment_start, segment_end=segment_end, alignments=alignments, query=query
-                )
+            segment_alignment = AlignmentSegment(
+                segment_start=segment.segment_start, segment_end=segment_end, alignments=alignments, query=query
             )
-            segment_end = segment.segment_start
+            segment_alignments.append(segment_alignment)
+            # V alignment positions are relative to the segment
+            segment_end = segment.segment_start + extended_v_alignment_start(segment_alignment.best_alignment)
 
     return segment_alignments[::-1]
+
+
+def extended_v_alignment_start(v_alignment: AlignmentEntry) -> int:
+    """
+    Start of the V alignment extended to the N-terminus, as numbering does (force_n_terminus_matches).
+
+    A local alignment often skips the first, divergent residues of a domain (e.g. DIQMTQ aligned from IQMTQ). The
+    germline residues before the alignment start are assumed to be in the query right before it, as far as the query
+    allows. A domain truncated at the start breaks that assumption: its extended start reaches into the preceding
+    domain.
+    """
+    return v_alignment.q_start - min(v_alignment.q_start, v_alignment.t_start)
+
+
+def adjust_segments_starts(
+    segment_alignments: Sequence[AlignmentSegment[AlignmentEntry]],
+) -> list[AlignmentSegment[AlignmentEntry]]:
+    """
+    Adjust segment starts so that the segments, concatenated, give the whole query, without overlaps.
+
+    align_segments ends the last segment at the query end and every other segment at the extended start of the best
+    V alignment of the next segment, but each segment starts where prefiltering estimated it:
+    - the first segment starts at the query start, so residues before the first domain (e.g. a leading M or a signal
+      peptide remnant) belong to it, as they do in single domain numbering,
+    - every next segment starts where the preceding one ends, i.e. at the extended start of its own best V
+      alignment. Its prefiltering start can be earlier (k-mer matches reaching into the preceding domain), and
+      domains don't overlap.
+    V alignments always start at the extended V start, whatever the segment start is.
+
+    The first segment is moved here, after all segments are aligned, and not in align_segments: segments are aligned
+    starting from the last one, and the segments preceding a segment can still be dropped (no alignments), so the
+    first segment is known only at the end.
+
+    Segments must be sorted by position and each segment must end after its start.
+    """
+    result: list[AlignmentSegment[AlignmentEntry]] = []
+
+    for segment in segment_alignments:
+        new_start = result[-1].segment_end if result else 0
+        if segment.segment_start != new_start:
+            segment = move_segment_start(segment, new_start)
+        result.append(segment)
+
+    return result
+
+
+def move_segment_start(segment: AlignmentSegment[AlignmentEntry], new_start: int) -> AlignmentSegment[AlignmentEntry]:
+    """
+    Segment starting at new_start, earlier or later than its start, with all positions relative to the segment
+    start shifted.
+
+    V alignment positions (q_start, q_end) and query (q_seq) of the alignments are relative to the segment, so they
+    are shifted by the moved length. E-values are kept: they were calculated for the alignments to the segment
+    estimated by prefiltering.
+
+    A segment start moves later only to the extended start of its best V alignment, so the best V alignment is always
+    kept. The other V alignments (other genes, not used by numbering) can in principle start earlier, in the cut off
+    part that belongs to the preceding domain, and are dropped then. It never happened in the therapeutics dataset.
+    """
+    offset = new_start - segment.segment_start
+    assert 0 <= new_start < segment.segment_end, "New start has to be before the segment end"
+
+    alignments = [
+        replace(
+            alignment,
+            q_start=alignment.q_start - offset,
+            q_end=alignment.q_end - offset,
+            q_seq=segment.query[new_start : segment.segment_end],
+        )
+        for alignment in segment.alignments
+        if alignment.q_start >= offset
+    ]
+    assert segment.best_alignment.q_start >= offset, "New start has to be at or before the best V alignment start"
+
+    return AlignmentSegment(
+        segment_start=new_start, segment_end=segment.segment_end, alignments=alignments, query=segment.query
+    )
 
 
 def create_v_gene_aligner(

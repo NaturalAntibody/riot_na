@@ -196,6 +196,102 @@ class TestMultiDomainAlignments:
                 forward_domain.segment_end,
             )
 
+    def test_scfv_domains_are_adjacent_nucleotide(self, riot_nt: MultidomainRiotNumberingNT):
+        """
+        Prefiltering estimates the VL start inside the linker. The VH domain ends where the (extended) VL alignment
+        starts, keeping the linker, and the VL domain starts right after it.
+        """
+        vh = "GAGGTGCAGCTGGTGGAGTCTGGGGGAGGCTTGGTCCAGCCTGGGGGGTCCCTGAGACTCTCCTGTGCAGCCTCTGGATTCACCTTTAGCAGCTATGCCATGAGCTGGGTCCGCCAGGCTCCAGGCAAGGGGCTGGAGTGGGTGGCAGTTATATCATATGATGGAAGTAATAAATACTATGCAGACTCCGTGAAGGGCCGATTCACCATCTCCAGAGACAACGCCAAGAACTCACTGTATCTGCAAATGAACAGCCTGAGAGCCGAGGACACGGCTGTGTATTACTGTGCGAGAGATCGGGGGAGGAACGGTTATGATGCTTTTGATATCTGGGGCCAAGGGACAATGGTCACCGTCTCTTCAG"
+        linker = "GGTGGCGGTTCAGGCGGAGGTGGCTCTGGCGGTGGCGGATCG"
+        vl = "GACATCCAGATGACCCAGTCTCCATCCTCCCTGTCTGCATCTGTAGGAGACAGAGTCACCATCACTTGCCGGGCAAGTCAGGGCATTAGCAGTTGGCTGGCCTGGTATCAGCAGAAACCAGGGAAAGCCCCTAAGCTCCTGATCTATGCTGCATCCAGTTTGCAAAGTGGGGTCCCATCAAGGTTCAGTGGCAGTGGATCTGGGACAGATTTCACTCTCACCATCAGCAGTCTGCAACCTGAAGATTTTGCAACTTACTACTGTCAGCAAGCTAACAGCTTCCCTTATACGTTCGGCCAAGGGACCAAGGTGGAAATCAAACGG"
+        query = vh + linker + vl
+        vl_start = len(vh) + len(linker)
+
+        vh_domain, vl_domain = riot_nt.run_on_sequence("scFv", query)
+
+        assert (vh_domain.v_call, vh_domain.j_call) == ("IGHV3-30*03", "IGHJ3*02")
+        assert (vl_domain.v_call, vl_domain.j_call) == ("IGKV1-12*01", "IGKJ1*01")
+        assert vh_domain.segment_end == vl_start
+        assert vl_domain.segment_start == vl_start + 1
+        assert vl_domain.v_sequence_start == 1
+        assert vl_domain.sequence == query[vl_start : vl_domain.segment_end]
+
+    def test_domains_keep_n_terminal_residues_skipped_by_alignment(self, riot_aa: MultidomainRiotNumberingAA):
+        """
+        Local V alignments skip the first, divergent residues of domains (e.g. IKLQQ of DIKLQQ). Domains end at the
+        start of the following V alignment extended to the N-terminus, so these residues stay in their domain, and
+        domains don't overlap.
+        """
+        blinatumomab = (
+            "DIQLTQSPASLAVSLGQRATISCKASQSVDYDGDSYLNWYQQIPGQPPKLLIYDASNLVSGIPPRFSGSGSGTDFTLNIHPVEKVDAATYHCQQSTEDPWTFGGG"
+            "TKLEIKGGGGSGGGGSGGGGSQVQLQQSGAELVRPGSSVKISCKASGYAFSSYWMNWVKQRPGQGLEWIGQIWPGDGDTNYNGKFKGKATLTADESSSTAYMQL"
+            "SSLASEDSAVYFCARRETTTVGRYYYAMDYWGQGTTVTVSSGGGGSDIKLQQSGAELARPGASVKMSCKTSGYTFTRYTMHWVKQRPGQGLEWIGYINPSRGYTN"
+            "YNQKFKDKATLTTDKSSSTAYMQLSSLTSEDSAVYYCARYYDDHYCLDYWGQGTTLTVSSVEGGSGGSGGSGGSGGVDDIQLTQSPAIMSASPGEKVTMTCRASS"
+            "SVSYMNWYQQKSGTSPKRWIYDTSKVASGVPYRFSGSGSGTSYSLTISSMEAEDAATYYCQQWSSNPLTFGAGTKLELKHHHHHH"
+        )
+
+        domains = riot_aa.run_on_sequence("blinatumomab", blinatumomab)
+
+        assert [domain.fwr1_aa for domain in domains] == [
+            "DIQLTQSPASLAVSLGQRATISCKAS",
+            "QVQLQQSGAELVRPGSSVKISCKAS",
+            "DIKLQQSGAELARPGASVKMSCKTS",
+            "DIQLTQSPAIMSASPGEKVTMTCRAS",
+        ]
+        # linkers stay in the preceding domains
+        assert [domain.sequence_aa[-6:] for domain in domains[:-1]] == ["SGGGGS", "SGGGGS", "GSGGVD"]
+        for preceding, following in zip(domains, domains[1:]):
+            assert preceding.segment_end is not None
+            assert following.segment_start == preceding.segment_end + 1
+
+    def test_domains_cover_whole_query(self, riot_aa: MultidomainRiotNumberingAA, riot_nt: MultidomainRiotNumberingNT):
+        """
+        The first domain starts at the query start, also when prefiltering estimates it later (here the masking
+        peptide and cleavable linker of vilastobart), and the last one ends at the query end: concatenated domain
+        sequences give the whole query.
+        """
+        vilastobart = (
+            "ACPGKGLPSCGGGSSGGSGVPLSLYSGGEIVLTQSPDFQSVTPKEKVTITCSANSALSYMYWYQQKPDQSPKLWVHGTSNLASGVPSRFSGSGSGTDFTLTINSL"
+            "EAEDAATYYCHHWSNTQWTFGGGTKVEIKRTVAAPSVFIFPPSDEQLKSGTASVVCLLNNFYPREAKVQWKVDNALQSGNSQESVTEQDSKDSTYSLSSTLTLS"
+            "KADYEKHKVYACEVTHQGLSSPVTKSFNRGEC"
+        )
+        blinatumomab = (
+            "DIQLTQSPASLAVSLGQRATISCKASQSVDYDGDSYLNWYQQIPGQPPKLLIYDASNLVSGIPPRFSGSGSGTDFTLNIHPVEKVDAATYHCQQSTEDPWTFGGG"
+            "TKLEIKGGGGSGGGGSGGGGSQVQLQQSGAELVRPGSSVKISCKASGYAFSSYWMNWVKQRPGQGLEWIGQIWPGDGDTNYNGKFKGKATLTADESSSTAYMQL"
+            "SSLASEDSAVYFCARRETTTVGRYYYAMDYWGQGTTVTVSSGGGGSDIKLQQSGAELARPGASVKMSCKTSGYTFTRYTMHWVKQRPGQGLEWIGYINPSRGYTN"
+            "YNQKFKDKATLTTDKSSSTAYMQLSSLTSEDSAVYYCARYYDDHYCLDYWGQGTTLTVSSVEGGSGGSGGSGGSGGVDDIQLTQSPAIMSASPGEKVTMTCRASS"
+            "SVSYMNWYQQKSGTSPKRWIYDTSKVASGVPYRFSGSGSGTSYSLTISSMEAEDAATYYCQQWSSNPLTFGAGTKLELKHHHHHH"
+        )
+
+        (vilastobart_domain,) = riot_aa.run_on_sequence("vilastobart", vilastobart)
+        assert vilastobart_domain.segment_start == 1
+        assert vilastobart_domain.v_sequence_start_aa == 29
+        assert vilastobart_domain.fwr1_aa == "EIVLTQSPDFQSVTPKEKVTITCSAN"
+        assert vilastobart_domain.sequence_aa == vilastobart
+
+        domains = riot_aa.run_on_sequence("blinatumomab", blinatumomab)
+        assert len(domains) == 4
+        assert "".join(domain.sequence_aa for domain in domains) == blinatumomab
+
+        scfv = (
+            "CCCAAATTTGGG"  # before the VH, prefiltering starts the first domain at 13
+            "GAGGTGCAGCTGGTGGAGTCTGGGGGAGGCTTGGTCCAGCCTGGGGGGTCCCTGAGACTCTCCTGTGCAGCCTCTGGATTCACCTTTAGCAGCTATGCCATGAGC"
+            "TGGGTCCGCCAGGCTCCAGGCAAGGGGCTGGAGTGGGTGGCAGTTATATCATATGATGGAAGTAATAAATACTATGCAGACTCCGTGAAGGGCCGATTCACCATC"
+            "TCCAGAGACAACGCCAAGAACTCACTGTATCTGCAAATGAACAGCCTGAGAGCCGAGGACACGGCTGTGTATTACTGTGCGAGAGATCGGGGGAGGAACGGTTAT"
+            "GATGCTTTTGATATCTGGGGCCAAGGGACAATGGTCACCGTCTCTTCAGGGTGGCGGTTCAGGCGGAGGTGGCTCTGGCGGTGGCGGATCGGACATCCAGATGAC"
+            "CCAGTCTCCATCCTCCCTGTCTGCATCTGTAGGAGACAGAGTCACCATCACTTGCCGGGCAAGTCAGGGCATTAGCAGTTGGCTGGCCTGGTATCAGCAGAAACC"
+            "AGGGAAAGCCCCTAAGCTCCTGATCTATGCTGCATCCAGTTTGCAAAGTGGGGTCCCATCAAGGTTCAGTGGCAGTGGATCTGGGACAGATTTCACTCTCACCAT"
+            "CAGCAGTCTGCAACCTGAAGATTTTGCAACTTACTACTGTCAGCAAGCTAACAGCTTCCCTTATACGTTCGGCCAAGGGACCAAGGTGGAAATCAAACGG"
+        )
+        reverse_complemented_scfv = scfv[::-1].translate(str.maketrans("ACGT", "TGCA"))
+        for query in (scfv, reverse_complemented_scfv):
+            nt_domains = riot_nt.run_on_sequence("scFv", query)
+            assert len(nt_domains) == 2
+            assert nt_domains[0].segment_start == 1
+            assert nt_domains[0].v_sequence_start == 14  # V alignment skips the first nucleotide of the VH
+            # the query of domains on the opposite strand is reverse complemented
+            assert "".join(domain.sequence for domain in nt_domains) == scfv
+
     def test_simple_scfv_with_constant_region(self, riot_aa: MultidomainRiotNumberingAA):
         """Test a simpler scFv with part of constant region for better recognition."""
         # Single scFv with extended constant region (more realistic for API testing)
