@@ -20,6 +20,8 @@ import warnings
 from dataclasses import asdict, dataclass, fields, is_dataclass, replace
 from typing import Any, Optional, Union
 
+from ssw_aligner import EqualScoreSide
+
 from riot_na.data.constants import BLOSUM_62, BLOSUM_80
 from riot_na.data.model import GermlineGene, Locus, Organism
 
@@ -58,13 +60,22 @@ class AASSWParams:
                 f"Unknown substitution matrix {self.matrix!r}, use one of {list(SUBSTITUTION_MATRICES)}"
             ) from None
 
-    def kwargs(self) -> dict[str, Any]:
-        return {
+    def kwargs(self, extend_equal_score: Optional[EqualScoreSide] = None) -> dict[str, Any]:
+        """
+        Keyword arguments of StripedSmithWaterman. ``extend_equal_score`` (START, END or BOTH) reports, of the
+        equal-score optimal alignments, the one reaching furthest towards the germline start / end instead of the
+        shortest one (see ssw-aligner's docs/equal_score_extension.md). None: the shortest one (Smith-Waterman). It is
+        used only with extend_alignment, see GeneAlignerAA.align.
+        """
+        kwargs: dict[str, Any] = {
             "gap_open_penalty": self.gap_open_penalty,
             "gap_extend_penalty": self.gap_extend_penalty,
             "protein": True,
             "substitution_matrix": self.substitution_matrix(),
         }
+        if extend_equal_score is not None:
+            kwargs["extend_equal_score"] = extend_equal_score
+        return kwargs
 
 
 @dataclass(frozen=True, kw_only=True)

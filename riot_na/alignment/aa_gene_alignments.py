@@ -36,8 +36,12 @@ def align_jc_aa(
     v_aa_alignment: AlignmentEntryAA,
     j_aligners: dict[Organism, dict[Locus, GeneAlignerAA]],
     c_aligners: Optional[dict[Organism, dict[Locus, GeneAlignerAA]]],
+    extend_equal_score: bool = False,
 ) -> AlignmentsAA:
-    """Align J and C genes to the part of the query following the V alignment. C is aligned only after J."""
+    """
+    Align J and C genes to the part of the query following the V alignment. C is aligned only after J.
+    extend_equal_score: see GeneAlignerAA.align (J only).
+    """
     result = AlignmentsAA(v=v_aa_alignment)
 
     query_j = v_aa_alignment.q_seq[v_aa_alignment.q_end :]
@@ -47,7 +51,7 @@ def align_jc_aa(
         locus = v_aa_alignment.locus
 
         j_aligner = j_aligners[species][locus]
-        j_aa_alignment = j_aligner.align(query_j)
+        j_aa_alignment = j_aligner.align(query_j, extend_equal_score)
 
         if j_aa_alignment is None:
             return result
@@ -73,28 +77,32 @@ class VJCAlignerAA:
         self.j_aligners = j_aligners
         self.c_aligners = c_aligners
 
-    def produce_aa_alignments(self, query: str) -> AlignmentsAA:
-        v_aa_alignment = self.v_aligner.align(query)
+    def produce_aa_alignments(self, query: str, extend_equal_score: bool = False) -> AlignmentsAA:
+        """extend_equal_score: see GeneAlignerAA.align (V and J)."""
+        v_aa_alignment = self.v_aligner.align(query, extend_equal_score)
         if v_aa_alignment is None:
             return AlignmentsAA()
 
         try:
-            return align_jc_aa(v_aa_alignment, self.j_aligners, self.c_aligners)
+            return align_jc_aa(v_aa_alignment, self.j_aligners, self.c_aligners, extend_equal_score)
         except ValueError as e:
             logger.error("Error aligning %s due to %s", v_aa_alignment.q_seq, e)
             return AlignmentsAA()
 
-    def produce_aa_alignments_for_genes(self, query: str, v_gene: str, j_gene: str) -> AlignmentsAA:
+    def produce_aa_alignments_for_genes(
+        self, query: str, v_gene: str, j_gene: str, extend_equal_score: bool = False
+    ) -> AlignmentsAA:
         """
         Align query to the given V and J germlines, skipping prefiltering.
 
         Germlines are given by their exact names, e.g. IGHV3-7*01 and IGHJ4*02, and looked up in the species
         the aligner was created for, human first. The J germline is aligned to the part of the query left over
         by the V alignment, so the J locus follows from the V germline. C genes are not assigned.
+        extend_equal_score: see GeneAlignerAA.align.
         """
         result = AlignmentsAA()
 
-        v_aa_alignments = self.v_aligner.align_to_genes(query, [v_gene])
+        v_aa_alignments = self.v_aligner.align_to_genes(query, [v_gene], extend_equal_score)
         if not v_aa_alignments:
             return result
 
@@ -104,7 +112,7 @@ class VJCAlignerAA:
         query_j = v_aa_alignment.q_seq[v_aa_alignment.q_end :]
         if query_j:
             j_aligner = self._get_j_aligner(v_aa_alignment.locus, j_gene)
-            j_aa_alignments = j_aligner.align_to_genes(query_j, [j_gene])
+            j_aa_alignments = j_aligner.align_to_genes(query_j, [j_gene], extend_equal_score)
             if j_aa_alignments:
                 result.j = j_aa_alignments[0]
 

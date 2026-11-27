@@ -119,6 +119,8 @@ class RiotNumberingAA:
         This option appends missing amino acids, so the result covers full gene sequence. Beware that
         those query fragments are not truly a part of alignemnt and are shown only for convenience!
         For alpaca ighJ-5, which lacks the last S of other J genes, a following S in the query is added as well.
+        Before that, of the equal-score optimal V and J alignments the one reaching furthest towards the germline
+        start (V) / end (J) is taken, so those residues are aligned (with insertions if needed) instead of forced.
         - v_gene, j_gene : Align to these exact germlines (e.g. IGHV3-7*01, IGHJ4*02) instead of
         searching the germline database. Both have to be given together. Gene databases are not
         prefiltered then, but alignment thresholds still apply. Germlines are looked up in the species
@@ -136,10 +138,10 @@ class RiotNumberingAA:
         # produce alignments for v,j,c
         if v_gene and j_gene:
             alignments = self.vjc_aligner_aa.produce_aa_alignments_for_genes(
-                query_sequence, v_gene=v_gene, j_gene=j_gene
+                query_sequence, v_gene=v_gene, j_gene=j_gene, extend_equal_score=extend_alignment
             )
         else:
-            alignments = self.vjc_aligner_aa.produce_aa_alignments(query_sequence)
+            alignments = self.vjc_aligner_aa.produce_aa_alignments(query_sequence, extend_equal_score=extend_alignment)
 
         rearrangement = AirrRearrangementEntryAA(
             sequence_header=header, sequence_aa=query_sequence, numbering_scheme=scheme.value

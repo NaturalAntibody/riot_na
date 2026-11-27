@@ -3,7 +3,7 @@ from functools import cached_property, partial
 from pathlib import Path
 from typing import Callable, Optional, Sequence
 
-from ssw_aligner import StripedSmithWaterman
+from ssw_aligner import EqualScoreSide, StripedSmithWaterman
 
 from riot_na.alignment.alignment_metrics import (
     compute_bit_score,
@@ -194,8 +194,16 @@ class GeneAlignerAA:  # pylint: disable=too-many-instance-attributes
         min_seq_identity: Optional[float] = None,
         min_internal_alignment_length: Optional[int] = None,
         ssw_params: AASSWParams = DEFAULT_ALIGNER_PARAMS.v_aa.aligner,
+        equal_score_side: Optional[EqualScoreSide] = None,
     ) -> None:
+        """
+        equal_score_side: alignment end extended over equal-score residues when aligning with extend_equal_score,
+        START for V (towards the germline start), END for J (towards the germline end). These are the ends
+        extend_alignment forces as matches in numbering (force_n_terminus_matches, force_c_terminus_matches). None for
+        C, whose alignment is used as is.
+        """
         self.ssw_params = ssw_params
+        self.equal_score_side = equal_score_side
         self.gumbel_params = get_gumbel_params(ssw_params)
         # Initialize the base prefiltering directly with species-aware keys
         self.prefiltering = MultiSpeciesPrefiltering(genes, kmer_size, distance_threshold, top_n, modulo_n)
@@ -232,9 +240,10 @@ class GeneAlignerAA:  # pylint: disable=too-many-instance-attributes
         return self.prefiltering.calculate_top_matches(query)
 
     def _align_sequences(
-        self, query: str, prefiltering_result: SpeciesPrefilteringResult
+        self, query: str, prefiltering_result: SpeciesPrefilteringResult, extend_equal_score: bool = False
     ) -> Sequence[AlignmentEntryAA]:
-        aligner = StripedSmithWaterman(query, **self.ssw_params.kwargs())
+        side = self.equal_score_side if extend_equal_score else None
+        aligner = StripedSmithWaterman(query, **self.ssw_params.kwargs(extend_equal_score=side))
 
         result = []
 
@@ -290,10 +299,17 @@ class GeneAlignerAA:  # pylint: disable=too-many-instance-attributes
 
         return result
 
-    def align(self, query: str) -> Optional[AlignmentEntryAA]:
-        """Best alignment (lowest e-value) of the query to the genes."""
+    def align(self, query: str, extend_equal_score: bool = False) -> Optional[AlignmentEntryAA]:
+        """
+        Best alignment (lowest e-value) of the query to the genes.
+
+        extend_equal_score: of the equal-score optimal alignments, take the one reaching furthest towards the germline
+        start (V) or end (J), instead of the shortest one. Used when numbering with extend_alignment: the residues are
+        aligned instead of forced as matches (force_n_terminus_matches, force_c_terminus_matches), which places
+        insertions, e.g. catumaxomab VH `EVQLL…` vs germline `QVQL…` is numbered E1 V2 Q3 L3.1 L4.
+        """
         prefiltering_result = self._prefilter(query)
-        alignments = self._align_sequences(query, prefiltering_result)
+        alignments = self._align_sequences(query, prefiltering_result, extend_equal_score)
         return min(alignments, default=None)
 
     def max_alignment_score(self, query: str) -> float:
@@ -306,12 +322,14 @@ class GeneAlignerAA:  # pylint: disable=too-many-instance-attributes
     def _max_gene_raw_score(self) -> int:
         return max((max_raw_alignment_score_aa(gene.sequence) for gene in self.gene_lookup.values()), default=0)
 
-    def align_to_genes(self, query: str, gene_ids: Sequence[str]) -> Sequence[AlignmentEntryAA]:
+    def align_to_genes(
+        self, query: str, gene_ids: Sequence[str], extend_equal_score: bool = False
+    ) -> Sequence[AlignmentEntryAA]:
         """
         Align query to explicitly selected germlines, skipping prefiltering.
 
         Alignment thresholds are applied just like in the regular, prefiltered path,
-        so a poorly matching germline may yield no alignment at all.
+        so a poorly matching germline may yield no alignment at all. extend_equal_score: see align.
         """
         gene_matches = []
 
@@ -330,7 +348,7 @@ class GeneAlignerAA:  # pylint: disable=too-many-instance-attributes
 
         prefiltering_result = SpeciesPrefilteringResult(query=query, rev_comp_query="", top_matches=gene_matches)
 
-        return self._align_sequences(query, prefiltering_result)
+        return self._align_sequences(query, prefiltering_result, extend_equal_score)
 
 
 def get_gene_parsing_function(gene_type: GermlineGene) -> Callable[[Sequence[str], FastaRecord], Gene]:
@@ -446,7 +464,9 @@ def create_aa_v_gene_aligner(
 
         genes.extend(species_genes)
 
-    genes_aligner = GeneAlignerAA(genes, **params.v_aa.kwargs(), ssw_params=params.v_aa.aligner)
+    genes_aligner = GeneAlignerAA(
+        genes, **params.v_aa.kwargs(), ssw_params=params.v_aa.aligner, equal_score_side=EqualScoreSide.START
+    )
 
     return genes_aligner
 
@@ -459,7 +479,9 @@ def create_aa_j_gene_aligner(
 
     genes = read_genes(input_path, partial(parse_gene_aa, species=organism))
 
-    genes_aligner = GeneAlignerAA(genes, **params.j_aa.kwargs(), ssw_params=params.j_aa.aligner)
+    genes_aligner = GeneAlignerAA(
+        genes, **params.j_aa.kwargs(), ssw_params=params.j_aa.aligner, equal_score_side=EqualScoreSide.END
+    )
 
     return genes_aligner
 

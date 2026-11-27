@@ -32,12 +32,15 @@ class SegmentVJCAlignerAA:
         self.j_aligners = j_aligners
         self.c_aligners = c_aligners
 
-    def produce_aa_alignments(self, query: str) -> list[SegmentAlignmentsAA]:
+    def produce_aa_alignments(self, query: str, extend_equal_score: bool = False) -> list[SegmentAlignmentsAA]:
+        """extend_equal_score: see GeneAlignerAA.align (V and J)."""
         results = []
 
-        for v_segment_alignment in self.v_aligner.align(query):
+        for v_segment_alignment in self.v_aligner.align(query, extend_equal_score):
             try:
-                alignments = align_jc_aa(v_segment_alignment.best_alignment, self.j_aligners, self.c_aligners)
+                alignments = align_jc_aa(
+                    v_segment_alignment.best_alignment, self.j_aligners, self.c_aligners, extend_equal_score
+                )
             except ValueError as e:
                 logger.error("Error aligning segment %s due to %s", v_segment_alignment.best_alignment.q_seq, e)
                 continue

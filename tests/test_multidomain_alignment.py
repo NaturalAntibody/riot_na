@@ -605,3 +605,38 @@ class TestMultiDomainAlignments:
             assert (
                 domain.c_call == expected["c_call"]
             ), f"Expected C call for {domain_key} {expected['c_call']}, got {domain.c_call}"
+
+    def test_equal_score_v_alignment_reaches_germline_start(self, riot_aa: MultidomainRiotNumberingAA):
+        """
+        Catumaxomab VH `EVQLL…` vs mouse germline `QVQL…`: the alignment from germline position 4 (`LEQS…`, 95M) and
+        the one from germline position 1 with an insertion (`EVQ-L…`, 3M1I95M) have the same score. With
+        extend_alignment the V alignment reports the one reaching the germline start, so `E` belongs to the VH and is
+        numbered as position 1. Without extend_alignment the shortest one (Smith-Waterman) is reported.
+        """
+        catumaxomab = (
+            "ELVMTQSPSSLTVTAGEKVTMSCKSSQSLLNSGNQKNYLTWYQQKPGQPPKLLIYWASTRESGVPDRFTGSGSGTDFTLTISSVQAEDLAVYYCQNDYSYPLT"
+            "FGAGTKLEIKGGGGSGGGGSGGGGSEVQLLEQSGAELVRPGTSVKISCKASGYAFTNYWLGWVKQRPGHGLEWIGDIFPGSGNIHYNEKFKGKATLTADKSSST"
+            "AYMQLSSLTFEDSAVYFCARLRNWDEPMDYWGQGTTVTVSSGGGGSDIKLQQSGAELARPGASVKMSCKTSGYTFTRYTMHWVKQRPGQGLEWIGYINPSRGYTN"
+            "YNQKFKDKATLTTDKSSSTAYMQLSSLTSEDSAVYYCARYYDDHYCLDYWGQGTTLTVSSHHHHHH"
+        )
+
+        vl, vh, _ = riot_aa.run_on_sequence("catumaxomab", catumaxomab, scheme=Scheme.IMGT)
+
+        assert vl.segment_end == 128
+        assert vl.sequence_aa.endswith("GGGGSGGGGSGGGGS")
+        assert vh.segment_start == 129
+        assert vh.v_cigar_aa is not None and vh.v_cigar_aa.startswith("3M1I")
+        assert vh.v_germline_start_aa == 1
+        assert vh.fwr1_aa == "EVQLLEQSGAELVRPGTSVKISCKAS"
+        assert vh.scheme_residue_mapping is not None
+        assert list(vh.scheme_residue_mapping.items())[:5] == [
+            ("1", "E"),
+            ("2", "V"),
+            ("3", "Q"),
+            ("3.1", "L"),
+            ("4", "L"),
+        ]
+
+        _, vh_not_extended, _ = riot_aa.run_on_sequence("catumaxomab", catumaxomab, extend_alignment=False)
+        assert vh_not_extended.v_cigar_aa == "95M"
+        assert vh_not_extended.v_germline_start_aa == 4

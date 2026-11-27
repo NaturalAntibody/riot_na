@@ -139,6 +139,8 @@ class MultidomainRiotNumberingAA:
         This option appends missing amino acids, so the result covers full gene sequence. Beware that
         those query fragments are not truly a part of alignemnt and are shown only for convenience!
         For alpaca ighJ-5, which lacks the last S of other J genes, a following S in the query is added as well.
+        Before that, of the equal-score optimal V and J alignments the one reaching furthest towards the germline
+        start (V) / end (J) is taken, so those residues are aligned (with insertions if needed) instead of forced.
         - c_scheme : Numbering scheme of the constant region (eu, kabat or imgt). Only human IGHG1-4, IGKC and IGLC
         constant regions are numbered, EU numbering is not defined for IGLC. By default constant region is not numbered.
 
@@ -149,7 +151,7 @@ class MultidomainRiotNumberingAA:
         """
         query_sequence = query_sequence.upper()
 
-        domains = self.segment_vjc_aligner_aa.produce_aa_alignments(query_sequence)
+        domains = self.segment_vjc_aligner_aa.produce_aa_alignments(query_sequence, extend_equal_score=extend_alignment)
         if not domains:
             rearrangement = SegmentedAirrRearrangementEntryAA(
                 sequence_header=header,

@@ -3,7 +3,7 @@ from functools import partial
 from pathlib import Path
 from typing import Callable, Optional, Sequence
 
-from ssw_aligner import StripedSmithWaterman
+from ssw_aligner import EqualScoreSide, StripedSmithWaterman
 
 from riot_na.alignment.alignment_metrics import log10_evalue_threshold
 from riot_na.alignment.gene_aligner import (
@@ -247,12 +247,16 @@ class SegmentGeneAlignerAA:  # pylint: disable=too-many-instance-attributes
         """Prefilter method compatible with GeneAlignerAA interface"""
         return self.prefiltering.calculate_segment_matches(query)
 
-    def _align_segment_genes_aa(self, segment: SegmentMatch, query: str) -> Sequence[AlignmentEntryAA]:
-        """Align the top genes for a specific segment (amino acid version)"""
+    def _align_segment_genes_aa(
+        self, segment: SegmentMatch, query: str, extend_equal_score: bool = False
+    ) -> Sequence[AlignmentEntryAA]:
+        """Align the top genes for a specific segment (amino acid version). extend_equal_score: see align."""
         alignments = []
 
         # Create aligner for this query
-        aligner = StripedSmithWaterman(query, **self.ssw_params.kwargs())
+        aligner = StripedSmithWaterman(
+            query, **self.ssw_params.kwargs(extend_equal_score=EqualScoreSide.START if extend_equal_score else None)
+        )
 
         for gene_info in segment.matching_genes:
             # Note: AA version doesn't support reverse complement
@@ -318,24 +322,26 @@ class SegmentGeneAlignerAA:  # pylint: disable=too-many-instance-attributes
 
     # Compatibility method to match GeneAlignerAA interface
     def _align_sequences(
-        self, query: str, prefiltering_result: SpeciesPrefilteringSegmentResult
+        self, query: str, prefiltering_result: SpeciesPrefilteringSegmentResult, extend_equal_score: bool = False
     ) -> Sequence[AlignmentEntryAA]:
         """Align sequences method compatible with GeneAlignerAA interface"""
         all_alignments: list[AlignmentEntryAA] = []
 
         # Align each segment separately and collect all alignments
         for segment in prefiltering_result.segments:
-            segment_alignments = self._align_segment_genes_aa(segment, query)
+            segment_alignments = self._align_segment_genes_aa(segment, query, extend_equal_score)
             all_alignments.extend(segment_alignments)
 
         return all_alignments
 
-    def align(self, query: str) -> Sequence[AlignmentSegment[AlignmentEntryAA]]:
+    def align(self, query: str, extend_equal_score: bool = False) -> Sequence[AlignmentSegment[AlignmentEntryAA]]:
         """
         Perform segment-based amino acid alignment of the query sequence.
 
         Args:
             query: Query AA sequence to align
+            extend_equal_score: of the equal-score optimal V alignments, take the one reaching furthest towards the
+                germline start (used with extend_alignment, see GeneAlignerAA.align)
 
         Returns:
             List[AlignmentSegment] containing alignments for each detected segment
@@ -346,7 +352,7 @@ class SegmentGeneAlignerAA:  # pylint: disable=too-many-instance-attributes
         segment_alignments = align_segments(
             prefiltering_result.segments,
             query,
-            lambda segment, start, end: self._align_segment_genes_aa(segment, query[start:end]),
+            lambda segment, start, end: self._align_segment_genes_aa(segment, query[start:end], extend_equal_score),
         )
         return adjust_segments_starts(segment_alignments)
 
