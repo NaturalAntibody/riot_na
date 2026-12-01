@@ -55,6 +55,20 @@ IMGT_C_POSITIONS_LIGHT: Final[tuple[str, ...]] = tuple(f"CL_{position}" for posi
 
 
 # Region position ranges
+#
+# CDR definitions (which residues are CDRs) are not the same thing as the numbering scheme (how residues are labelled).
+# Following http://www.bioinf.org.uk/abs/info.html ("Table of CDR Definitions"), each scheme uses its own CDR
+# definition:
+# - IMGT: CDR-IMGT (27-38, 56-65, 105-117), from the IMGT V-domain numbering page.
+# - Kabat: the Kabat definition, based on sequence variability: L24-L34, L50-L56, L89-L97, H31-H35B, H50-H65, H95-H102
+#   (H35A/B are insertions after H35, so CDR-H1 is 31-35 here).
+# - Chothia and Martin: the Chothia definition, based on the structural loops. Chothia's papers define the CDRs
+#   somewhat differently, so the page gives a consensus interpretation
+#   (http://www.bioinf.org.uk/abs/info.html#chothiacdrdefinitions, updated 28 June 2021): L26-L32, L50-L52, L91-L96,
+#   H26-H32, H52-H56, H96-H101. Martin (enhanced Chothia) numbering uses the same definition.
+# So the Chothia/Martin CDRs are intentionally narrower than the Kabat CDRs, even though Chothia numbering differs from
+# Kabat numbering only in the CDR-L1/H1 insertion sites. These ranges are also the regions in which
+# smooth_cdr_junctions places CDR insertions and deletions at the scheme's indel positions.
 class MinMaxRange(TypedDict):
     min: int
     max: int
@@ -84,6 +98,7 @@ IMGT_REGIONS: Final[Regions] = {
     },
 }
 
+# Kabat CDR definition (sequence variability), bioinf.org.uk "Table of CDR Definitions"
 KABAT_REGIONS: Final[Regions] = {
     ChainType.HEAVY: {
         ShortRegion.FW1: {"min": 1, "max": 30},
@@ -106,6 +121,8 @@ KABAT_REGIONS: Final[Regions] = {
 }
 
 
+# Chothia CDR definition, consensus interpretation (structural loops), by design narrower than Kabat:
+# http://www.bioinf.org.uk/abs/info.html#chothiacdrdefinitions
 CHOTHIA_REGIONS: Final[Regions] = {
     ChainType.HEAVY: {
         ShortRegion.FW1: {"min": 1, "max": 25},
@@ -127,6 +144,7 @@ CHOTHIA_REGIONS: Final[Regions] = {
     },
 }
 
+# Martin (enhanced Chothia) numbering uses the Chothia CDR definition (same consensus interpretation as above)
 MARTIN_REGIONS: Final[Regions] = {
     ChainType.HEAVY: {
         ShortRegion.FW1: {"min": 1, "max": 25},
