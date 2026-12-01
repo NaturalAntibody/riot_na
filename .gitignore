@@ -43,7 +43,7 @@ dist
 .github/**/*.md
 
 results/
-docs
+/profile_alignment/docs
 scripts
 # Gumbel parameters computed for user overridden alignment settings
 riot_na/data/gumbel_params_cache.json
