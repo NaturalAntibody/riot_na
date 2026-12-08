@@ -14,6 +14,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          # Full history: SonarQube attributes findings to commits and needs the base of a pull request.
+          fetch-depth: 0
 
       - name: Setup python
         uses: actions/setup-python@v6
@@ -53,6 +56,19 @@ jobs:
       - name: Rust tests
         run: |
           cargo test
+      # A pull request from a fork gets no secrets. The scan is skipped there instead of failing,
+      # and the token reaches this one step only, not the third-party actions below.
+      - name: Is the SonarQube token available
+        id: sonar
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -n "$SONAR_TOKEN" ]; then echo "available=true" >> "$GITHUB_OUTPUT"; else echo "available=false" >> "$GITHUB_OUTPUT"; fi
+      - name: SonarQube scan
+        if: ${{ steps.sonar.outputs.available == 'true' }}
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       - name: Upload pytest test results
         uses: actions/upload-artifact@v7
         with:
