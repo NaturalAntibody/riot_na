@@ -9,7 +9,7 @@ V gene and the OGRDB sequences are matched when their amino-acid sequences are i
 For every matched gene the IMGT position of each residue is compared with every identical OGRDB entry, in:
   - riot's IMGT scheme mapping (working tree; with --before-ref also the mapping at that git ref),
   - the profile HMM numbering of the germline sequence alone (V only, so a CDR3 cut by the end is numbered left to right).
-Writes docs/cases/ogrdb_vs_riot_<organism>.tsv. OGRDB gapping comes from another tool: it is a second opinion, not an oracle.
+Writes docs/validation/ogrdb_vs_riot_<organism>.tsv. OGRDB gapping comes from another tool: it is a second opinion, not an oracle.
 """
 
 import argparse
@@ -211,7 +211,7 @@ def write_tsv(result: OrganismResult, path: Path, before: bool) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--ogrdb", type=Path, default=DEFAULT_OGRDB)
-    parser.add_argument("--out-dir", type=Path, default=ROOT / "docs/cases")
+    parser.add_argument("--out-dir", type=Path, default=ROOT / "docs/validation")
     parser.add_argument(
         "--before-ref", default=None, help="git ref of the mapping to compare as 'before' (mouse: e48952e)"
     )

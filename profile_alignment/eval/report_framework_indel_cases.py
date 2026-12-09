@@ -1,6 +1,6 @@
 """
 Markdown cases (differences.md format) for the clean reads where SSW and the HMM (v9) differ in the V-aligned region outside CDR3
-(docs/alternatives_to_replacing_ssw.md, section 7).
+(docs/analysis/alternatives_to_replacing_ssw.md, section 7).
 
     python -m profile_alignment.eval.report_framework_indel_cases BASE.jsonl ANARCI.jsonl CANDIDATES.json FS.json OUT.md
 

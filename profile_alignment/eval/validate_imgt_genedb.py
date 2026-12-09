@@ -7,7 +7,7 @@ validate_ogrdb.py (OGRDB gapping, human + mouse): where the two databases or rio
 
 A riot V gene is matched to every GENE-DB entry (any strain) whose amino-acid sequence is identical over >= 85 residues. The
 IMGT position of each residue is compared in riot's IMGT scheme mapping and in the HMM numbering of the germline alone.
-Writes docs/cases/imgt_genedb_vs_riot_<organism>.tsv (with the OGRDB result for human and mouse next to it).
+Writes docs/validation/imgt_genedb_vs_riot_<organism>.tsv (with the OGRDB result for human and mouse next to it).
 """
 
 import argparse
@@ -80,7 +80,7 @@ def validate(organism: Organism, path: Path = GENEDB_AA, with_hmm: bool = True):
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--out-dir", type=Path, default=ROOT / "docs/cases")
+    parser.add_argument("--out-dir", type=Path, default=ROOT / "docs/validation")
     args = parser.parse_args()
     for organism in SPECIES:
         rows, unmatched, total = validate(organism)

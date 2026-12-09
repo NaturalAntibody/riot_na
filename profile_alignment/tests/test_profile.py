@@ -243,7 +243,7 @@ def test_query_ending_in_fr4_keeps_complete_cdr3(v_gene, cdr3_insert, j_gene, lo
     assert list(mapping) == labels[:cut]
 
 
-# riot's germline mappings: mouse IGKV-7BE5 used to be shifted by 2 through the whole gene (docs/cases/germline_mappings.md,
+# riot's germline mappings: mouse IGKV-7BE5 used to be shifted by 2 through the whole gene (docs/validation/germline_mappings.md,
 # Problem 3); corrected on 2026-12-01 (PLAN D20)
 @pytest.mark.parametrize("scheme", list(Scheme))
 def test_mouse_igkv_7be5_mapping_is_in_register(scheme):
@@ -334,7 +334,7 @@ def test_riot_output_matches_the_corrected_alpaca_mappings(alpaca_riot, gene_id,
 # Residues on IMGT positions 54-67 of the alpaca IGHV genes whose CDR2 mapping was corrected on 2026-12-01 (PLAN D22), as
 # given by the IMGT-gapped alleles: IMGT(R), the international ImMunoGeneTics information system(R), https://www.imgt.org,
 # IMGT Repertoire > Proteins and alleles, alpaca (Vicugna pacos) IGHV, retrieved 2026-12-01, license CC BY 4.0. '.' = gap.
-# The corrected mappings agree with IMGT; the old ones did not (docs/cases/mapping_provenance_and_imgt_validation.md).
+# The corrected mappings agree with IMGT; the old ones did not (docs/validation/mapping_provenance_and_imgt_validation.md).
 IMGT_ALPACA_CDR2_WINDOW = {
     "VH2-S7": "AAIYS....GSTYY",  # IGHV4S7*01
     "VH2-S8": "GAIYS....GSTYY",  # IGHV4S8*01
@@ -358,7 +358,7 @@ def test_alpaca_imgt_mapping_matches_the_imgt_gapped_alleles(gene_id):
 
 
 # riot's IMGT mappings against the IMGT-gapped OGRDB germline sets (profile_alignment/data/ogrdb_gapped, local and git-ignored, so
-# the test is skipped when absent). Mouse exceptions, see docs/cases/mapping_provenance_and_imgt_validation.md part 4:
+# the test is skipped when absent). Mouse exceptions, see docs/validation/mapping_provenance_and_imgt_validation.md part 4:
 # IGHV-MJAE and IGHV-NTLL (OGRDB is the outlier: FR2 left ungapped / an extra FR3 gap; IMGT's own data backs riot, PLAN D24). IGKV-3DQK and IGKV-7BE5 were moved to
 # OGRDB's FR1 gap placement (10 and 4-10) on 2026-12-01 (PLAN D23).
 OGRDB_DIR = Path(__file__).resolve().parents[1] / "data" / "ogrdb_gapped"

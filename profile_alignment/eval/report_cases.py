@@ -1,6 +1,6 @@
 """
 Generate per-scheme case reports: domains where the profile HMM numbering differs from riot's SSW numbering and/or
-from ANARCI (docs/cases/<scheme>/differences.md).
+from ANARCI (docs/cases/therapeutics/<scheme>/differences.md).
 
     python -m profile_alignment.eval.report_cases RIOT.jsonl ANARCI.jsonl profile_alignment/docs/cases --run v7
 
@@ -417,8 +417,8 @@ def write_scheme(
             number += 1
             names = "; ".join(case.headers[:4]) + (f" (+{len(case.headers) - 4} more)" if len(case.headers) > 4 else "")
             lines += [
-                f"### [{ticks.get(case.headers[0], ' ')}] {scheme.upper()}-{number}. {names}"
-                + (f" (`{numbering_file}`: {case.original_number})" if case.original_number else ""),
+                # split reports keep the case id of the full list (`numbering_file`), so one case has one id everywhere
+                f"### [{ticks.get(case.headers[0], ' ')}] {case.original_number or f'{scheme.upper()}-{number}'}. {names}",
                 "",
                 f"{case.locus.upper()}, {case.v_call} / {case.j_call or '—'}, first difference in "
                 f"{first_region(case)}. {summary(case)}",

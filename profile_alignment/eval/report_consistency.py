@@ -1,5 +1,5 @@
 """
-Kabat vs Chothia consistency report (docs/cases/chothia/kabat_consistency.md).
+Kabat vs Chothia consistency report (docs/cases/therapeutics/chothia/kabat_consistency.md).
 
 Per bioinf.org.uk, Chothia numbering equals Kabat numbering except at the CDR-L1/H1 insertion sites, so every residue
 labelled >= 36 must get the same label in both schemes. Lambda L64-L68 is excluded: riot's germline mappings use a

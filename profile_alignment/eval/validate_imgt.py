@@ -8,7 +8,7 @@ An IMGT allele and a riot alpaca V gene are matched when their sequences are ide
 For every matched pair the IMGT position of each residue in riot's IMGT mapping is compared with its IMGT position in the
 IMGT data, for the mapping at --before-ref (git) and for the mapping in the working tree. After the corrected mappings are
 committed, pass the parent commit as --before-ref to see the state before the fixes.
-Writes docs/cases/alpaca_igh_v_riot_vs_imgt.tsv.
+Writes docs/validation/alpaca_igh_v_riot_vs_imgt.tsv.
 """
 
 import argparse
@@ -50,7 +50,7 @@ def mapping_at(ref: str) -> dict[str, str]:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--alleles", type=Path, default=ROOT / "data/imgt/alpaca_ighv_alleles.json")
-    parser.add_argument("--tsv", type=Path, default=ROOT / "docs/cases/alpaca_igh_v_riot_vs_imgt.tsv")
+    parser.add_argument("--tsv", type=Path, default=ROOT / "docs/validation/alpaca_igh_v_riot_vs_imgt.tsv")
     parser.add_argument("--before-ref", default="HEAD")
     args = parser.parse_args()
 
