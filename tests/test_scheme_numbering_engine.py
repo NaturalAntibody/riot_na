@@ -95,9 +95,7 @@ def test_profile_engine_numbers_the_whole_domain_ssw_trims_the_ends():
 def test_profile_engine_numbers_nucleotides_and_all_domains():
     # when
     nt = create_riot_nt(scheme_numbering_engine="profile").run_on_sequence("vh", VH_NT)
-    domains = create_multidomain_riot_aa(scheme_numbering_engine="profile").run_on_sequence(
-        "two", VH + LINKER + VH
-    )
+    domains = create_multidomain_riot_aa(scheme_numbering_engine="profile").run_on_sequence("two", VH + LINKER + VH)
 
     # then
     assert nt.scheme_residue_mapping and len(nt.scheme_residue_mapping) == len(VH)
