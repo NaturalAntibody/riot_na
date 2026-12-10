@@ -22,6 +22,7 @@ from riot_na.data.model import (
     InputType,
     Organism,
     Scheme,
+    SchemeNumberingEngine,
     SegmentedAirrRearrangementEntryAA,
     SegmentedAirrRearrangementEntryNT,
 )
@@ -68,6 +69,17 @@ def _write_or_print(
     type=EnumChoice(Scheme),
     default=Scheme.IMGT,
     help="Which numbering scheme should be used: imgt, kabat, chothia, martin. Default IMGT",
+)
+@click.option(
+    "--scheme-numbering-engine",
+    type=EnumChoice(SchemeNumberingEngine),
+    default=SchemeNumberingEngine.SSW,
+    help=(
+        "Algorithm placing the aligned sequence on the numbering scheme: ssw (default; local Smith-Waterman alignment "
+        "to the scheme germline, indels mirror the pairwise alignment) or profile (glocal alignment of the whole "
+        "domain to a profile HMM of the scheme; better generalisation and structural fidelity, does not trim the "
+        "sequence ends)."
+    ),
 )
 @click.option(
     "--c-scheme",
@@ -147,6 +159,7 @@ def run_riot(  # pylint: disable=too-many-arguments
     sequence: Optional[str],
     output_file: Optional[Path],
     scheme: Scheme,
+    scheme_numbering_engine: SchemeNumberingEngine,
     c_scheme: Optional[CScheme],
     species: Optional[Organism],
     c_genes_species: Optional[Organism],
@@ -184,6 +197,7 @@ def run_riot(  # pylint: disable=too-many-arguments
             j_gene=j_gene,
             c_scheme=c_scheme,
             c_genes_organism=c_genes_species,
+            scheme_numbering_engine=scheme_numbering_engine,
         )
         end = time.perf_counter()
         elapsed_time = end - start
@@ -192,17 +206,26 @@ def run_riot(  # pylint: disable=too-many-arguments
         match input_type, multiple_domains:
             case InputType.NT, False:
                 result_nt = create_riot_nt(
-                    allowed_species=species_list, db_dir=GENE_DB_DIR, c_genes_organism=c_genes_species
+                    allowed_species=species_list,
+                    db_dir=GENE_DB_DIR,
+                    c_genes_organism=c_genes_species,
+                    scheme_numbering_engine=scheme_numbering_engine,
                 ).run_on_sequence(header="-", query_sequence=sequence, scheme=scheme, c_scheme=c_scheme)
                 _write_or_print(output_file, AirrRearrangementEntryNT, [result_nt])
             case InputType.NT, True:
                 results_nt = create_multidomain_riot_nt(
-                    allowed_species=species_list, db_dir=GENE_DB_DIR, c_genes_organism=c_genes_species
+                    allowed_species=species_list,
+                    db_dir=GENE_DB_DIR,
+                    c_genes_organism=c_genes_species,
+                    scheme_numbering_engine=scheme_numbering_engine,
                 ).run_on_sequence(header="-", query_sequence=sequence, scheme=scheme, c_scheme=c_scheme)
                 _write_or_print(output_file, SegmentedAirrRearrangementEntryNT, results_nt)
             case InputType.AA, False:
                 result_aa = create_riot_aa(
-                    allowed_species=species_list, db_dir=GENE_DB_DIR, c_genes_organism=c_genes_species
+                    allowed_species=species_list,
+                    db_dir=GENE_DB_DIR,
+                    c_genes_organism=c_genes_species,
+                    scheme_numbering_engine=scheme_numbering_engine,
                 ).run_on_sequence(
                     header="-",
                     query_sequence=sequence,
@@ -215,7 +238,10 @@ def run_riot(  # pylint: disable=too-many-arguments
                 _write_or_print(output_file, AirrRearrangementEntryAA, [result_aa])
             case InputType.AA, True:
                 results_aa = create_multidomain_riot_aa(
-                    allowed_species=species_list, db_dir=GENE_DB_DIR, c_genes_organism=c_genes_species
+                    allowed_species=species_list,
+                    db_dir=GENE_DB_DIR,
+                    c_genes_organism=c_genes_species,
+                    scheme_numbering_engine=scheme_numbering_engine,
                 ).run_on_sequence(
                     header="-",
                     query_sequence=sequence,

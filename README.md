@@ -23,6 +23,7 @@ Antibodies are a cornerstone of the immune system, playing a pivotal role in ide
   - [Selecting germlines by name](#selecting-germlines-by-name)
   - [Constant region germlines](#constant-region-germlines)
   - [Alignment thresholds](#alignment-thresholds)
+  - [Scheme numbering engine](#scheme-numbering-engine)
   - [Constant region numbering](#constant-region-numbering)
   - [Caching](#caching)
   - [Multiprocessing](#multiprocessing)
@@ -95,6 +96,15 @@ Options:
   --scheme [KABAT|CHOTHIA|IMGT|MARTIN]
                                   Which numbering scheme should be used: IMGT,
                                   KABAT, CHOTHIA, MARTIN. Default IMGT
+  --scheme-numbering-engine [ssw|profile]
+                                  Algorithm placing the aligned sequence on
+                                  the numbering scheme: ssw (default; local
+                                  Smith-Waterman alignment to the scheme
+                                  germline, indels mirror the pairwise
+                                  alignment) or profile (glocal alignment of
+                                  the whole domain to a profile HMM of the
+                                  scheme; better generalisation and structural
+                                  fidelity, does not trim the sequence ends).
   --c-scheme [eu|kabat|imgt]      Numbering scheme of the constant region: eu,
                                   kabat, imgt. Only human IGHG1-4, IGKC and
                                   IGLC constant regions are numbered, EU
@@ -273,6 +283,60 @@ has three parts:
   for amino acids `max_cdr3_length`, `min_internal_alignment_length`.
 
 The thresholds used to be read from environment variables, these are not used anymore.
+
+### Scheme numbering engine
+
+RIOT numbers a sequence in two steps: the V, J (and C) germlines are found and aligned with Smith-Waterman, then the
+query is placed on the positions of the numbering scheme. The second step has two interchangeable engines, selected
+with `scheme_numbering_engine` (`SchemeNumberingEngine.SSW` is the default, `SchemeNumberingEngine.PROFILE` or the
+strings `"ssw"` / `"profile"`). The engine is accepted by all `create_*` and `get_or_create_*` functions (nucleotide and
+amino acid, single and multiple domain), by `run_on_file_mp` and by the CLI. The output format is the same.
+
+```python
+from riot_na import SchemeNumberingEngine, create_riot_aa, create_multidomain_riot_nt
+
+riot_aa = create_riot_aa(scheme_numbering_engine=SchemeNumberingEngine.PROFILE)
+riot_aa.run_on_sequence("heavy", "EVQLVESGGGLVQPGGSLRLSCAAS...")
+
+riot_nt = create_multidomain_riot_nt(scheme_numbering_engine="profile")
+```
+
+```
+riot_na -s EVQLVESGGGLVQPGGSLRLSCAAS... --input-type aa --scheme-numbering-engine profile
+```
+
+- **`ssw` (default).** The query is aligned to the germline *of the scheme* with a local Smith-Waterman alignment and the
+  indels of that pairwise alignment are copied to the scheme positions (CDR indels are re-justified inside the CDRs).
+  Choose it when you want the numbering to mirror the pairwise alignment to the gene sequence, for results identical to
+  earlier RIOT versions, and for the fastest run. Being a local alignment it trims the query ends that do not match the
+  germline: with `extend_alignment=False` such residues stay unnumbered (use `extend_alignment=True` to force them into
+  the numbering).
+- **`profile`.** The whole domain is aligned with a glocal (semi-global) Viterbi alignment to a profile HMM built from
+  the scheme: germline mappings of all alleles define per-position emission and gap probabilities. The numbering is a
+  generalisation over the germline alignments and structural alignments the schemes come from, not a copy of one
+  pairwise alignment. Choose it when structural fidelity of the numbering matters (e.g. CDR indels placed where the loop
+  tip is, consistent positions across different germlines), and when the sequence ends deviate from the germline
+  (mutated or unusual first and last residues): the domain is never trimmed at the head or tail, `extend_alignment` has
+  no effect. Mind that an end that is not an antibody residue at all (a tag or linker abutting the domain) is numbered
+  too, if it falls inside the domain window found by the germline alignment.
+
+Both engines use the V/J/C germline alignments found by SSW (germline calls, species, locus, identity and the constant
+region numbering do not depend on the engine); they differ in the scheme positions given to the residues of the
+variable domain.
+
+Example, a heavy chain whose first and last residues are mutated, `extend_alignment=False`:
+
+| engine | numbered residues | first - last position |
+|---|---|---|
+| `ssw` | 109 of 120 | 6 - 122 |
+| `profile` | 120 of 120 | 1 - 128 |
+
+How much they differ: on therapeutic antibody sequences the two engines give an identical numbering for about 98-99%
+of the domains (IMGT, Kabat; 98% Chothia). On 993 predicted Fv structures, CA atoms of the same IMGT position spread equally for both engines (mean
+0.676 Å SSW, 0.675 Å profile); the numberings differ in 19 of the structures, and for the 74 residues labelled
+differently the profile engine's label groups the residue with more similar CA atoms in 52 cases and SSW's in 22. The
+profile engine is slower: about 10 ms against 3.5 ms per amino acid sequence (including the germline alignment), plus
+about 0.1 s once to build the model of each species, locus and scheme.
 
 ### Constant region numbering
 

@@ -25,12 +25,12 @@ from typing import Optional
 
 from Bio.Seq import Seq
 
-from profile_alignment.germlines import load_germlines
-from profile_alignment.model import build_model
-from profile_alignment.viterbi import viterbi
 from riot_na.common.fasta import parse_fasta
 from riot_na.config import GENE_DB_DIR
 from riot_na.data.model import Organism, Scheme
+from riot_na.schemes.profile.germlines import load_germlines
+from riot_na.schemes.profile.model import build_model
+from riot_na.schemes.profile.viterbi import viterbi
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OGRDB = ROOT / "data/ogrdb_gapped"

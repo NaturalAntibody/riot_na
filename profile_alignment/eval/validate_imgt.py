@@ -19,10 +19,10 @@ import subprocess
 from collections import Counter
 from pathlib import Path
 
-from profile_alignment.germlines import load_germlines
 from riot_na.common.fasta import parse_fasta
 from riot_na.config import GENE_DB_DIR
 from riot_na.data.model import Organism, Scheme
+from riot_na.schemes.profile.germlines import load_germlines
 
 ROOT = Path(__file__).resolve().parents[1]
 MAPPING = "riot_na/databases/scheme_mappings/alpaca/imgt/scheme_mapping.csv"

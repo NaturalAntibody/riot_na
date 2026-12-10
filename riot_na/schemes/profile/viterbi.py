@@ -16,8 +16,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from profile_alignment.estimation import AA_INDEX, ALPHABET
-from profile_alignment.model import EMITTING_KINDS, NEG_INF, ProfileModel
+from riot_na.schemes.profile.estimation import AA_INDEX, ALPHABET
+from riot_na.schemes.profile.model import EMITTING_KINDS, NEG_INF, ProfileModel
 
 
 @dataclass

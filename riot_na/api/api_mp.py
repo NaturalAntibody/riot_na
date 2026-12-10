@@ -30,6 +30,7 @@ from riot_na.data.model import (
     InputType,
     Organism,
     Scheme,
+    SchemeNumberingEngine,
     SegmentedAirrRearrangementEntryAA,
     SegmentedAirrRearrangementEntryNT,
 )
@@ -44,9 +45,14 @@ class _WorkerNT:
         c_scheme: Optional[CScheme] = None,
         c_genes_organism: Optional[Organism] = None,
         params: AlignerParams = DEFAULT_ALIGNER_PARAMS,
+        scheme_numbering_engine: SchemeNumberingEngine = SchemeNumberingEngine.SSW,
     ) -> None:
         self.numbering = create_riot_nt(
-            allowed_species=allowed_species, db_dir=db_dir, c_genes_organism=c_genes_organism, params=params
+            allowed_species=allowed_species,
+            db_dir=db_dir,
+            c_genes_organism=c_genes_organism,
+            params=params,
+            scheme_numbering_engine=scheme_numbering_engine,
         )
         self.scheme = scheme
         self.c_scheme = c_scheme
@@ -67,9 +73,14 @@ class _MultidomainWorkerNT:
         c_scheme: Optional[CScheme] = None,
         c_genes_organism: Optional[Organism] = None,
         params: AlignerParams = DEFAULT_ALIGNER_PARAMS,
+        scheme_numbering_engine: SchemeNumberingEngine = SchemeNumberingEngine.SSW,
     ) -> None:
         self.numbering = create_multidomain_riot_nt(
-            allowed_species=allowed_species, db_dir=db_dir, c_genes_organism=c_genes_organism, params=params
+            allowed_species=allowed_species,
+            db_dir=db_dir,
+            c_genes_organism=c_genes_organism,
+            params=params,
+            scheme_numbering_engine=scheme_numbering_engine,
         )
         self.scheme = scheme
         self.c_scheme = c_scheme
@@ -93,9 +104,14 @@ class _WorkerAA:
         c_scheme: Optional[CScheme] = None,
         c_genes_organism: Optional[Organism] = None,
         params: AlignerParams = DEFAULT_ALIGNER_PARAMS,
+        scheme_numbering_engine: SchemeNumberingEngine = SchemeNumberingEngine.SSW,
     ) -> None:
         self.numbering = create_riot_aa(
-            allowed_species=allowed_species, db_dir=db_dir, c_genes_organism=c_genes_organism, params=params
+            allowed_species=allowed_species,
+            db_dir=db_dir,
+            c_genes_organism=c_genes_organism,
+            params=params,
+            scheme_numbering_engine=scheme_numbering_engine,
         )
         self.scheme = scheme
         self.extend_alignment = extend_alignment
@@ -126,9 +142,14 @@ class _MultidomainWorkerAA:
         c_scheme: Optional[CScheme] = None,
         c_genes_organism: Optional[Organism] = None,
         params: AlignerParams = DEFAULT_ALIGNER_PARAMS,
+        scheme_numbering_engine: SchemeNumberingEngine = SchemeNumberingEngine.SSW,
     ) -> None:
         self.numbering = create_multidomain_riot_aa(
-            allowed_species=allowed_species, db_dir=db_dir, c_genes_organism=c_genes_organism, params=params
+            allowed_species=allowed_species,
+            db_dir=db_dir,
+            c_genes_organism=c_genes_organism,
+            params=params,
+            scheme_numbering_engine=scheme_numbering_engine,
         )
         self.scheme = scheme
         self.extend_alignment = extend_alignment
@@ -168,6 +189,7 @@ def _worker_initializer(  # pylint: disable=too-many-arguments
     c_scheme: Optional[CScheme] = None,
     c_genes_organism: Optional[Organism] = None,
     params: AlignerParams = DEFAULT_ALIGNER_PARAMS,
+    scheme_numbering_engine: SchemeNumberingEngine = SchemeNumberingEngine.SSW,
 ):
     global worker  # pylint: disable=global-statement,global-variable-undefined
     # warned about once, in the parent process
@@ -175,9 +197,9 @@ def _worker_initializer(  # pylint: disable=too-many-arguments
         warnings.filterwarnings("ignore", message="c_genes_organism=")
         match input_type, return_all_domains:
             case InputType.NT, False:
-                worker = _WorkerNT(allowed_species, scheme, db_dir, c_scheme, c_genes_organism, params)  # type: ignore
+                worker = _WorkerNT(allowed_species, scheme, db_dir, c_scheme, c_genes_organism, params, scheme_numbering_engine)  # type: ignore
             case InputType.NT, True:
-                worker = _MultidomainWorkerNT(allowed_species, scheme, db_dir, c_scheme, c_genes_organism, params)  # type: ignore
+                worker = _MultidomainWorkerNT(allowed_species, scheme, db_dir, c_scheme, c_genes_organism, params, scheme_numbering_engine)  # type: ignore
             case InputType.AA, False:
                 worker = _WorkerAA(  # type: ignore
                     allowed_species,
@@ -189,10 +211,18 @@ def _worker_initializer(  # pylint: disable=too-many-arguments
                     c_scheme,
                     c_genes_organism,
                     params,
+                    scheme_numbering_engine,
                 )
             case InputType.AA, True:
                 worker = _MultidomainWorkerAA(  # type: ignore
-                    allowed_species, scheme, db_dir, extend_alignment, c_scheme, c_genes_organism, params
+                    allowed_species,
+                    scheme,
+                    db_dir,
+                    extend_alignment,
+                    c_scheme,
+                    c_genes_organism,
+                    params,
+                    scheme_numbering_engine,
                 )
 
 
@@ -217,6 +247,7 @@ def run_on_file_mp(  # pylint: disable=too-many-arguments
     c_scheme: Optional[CScheme] = None,
     c_genes_organism: Optional[Organism] = None,
     params: AlignerParams = DEFAULT_ALIGNER_PARAMS,
+    scheme_numbering_engine: SchemeNumberingEngine = SchemeNumberingEngine.SSW,
 ):
     if input_format != "fasta":
         raise ValueError(f"Unsupported input format: {input_format!r}; only 'fasta' is supported")
@@ -249,6 +280,7 @@ def run_on_file_mp(  # pylint: disable=too-many-arguments
             c_scheme,
             c_genes_organism,
             params,
+            SchemeNumberingEngine(scheme_numbering_engine),
         ),
     ) as pool:
         result_iter = tqdm(

@@ -9,9 +9,6 @@ mode). Germline assignment and C region numbering stay with SSW (inherited).
 from pathlib import Path
 from typing import Optional
 
-from profile_alignment.model import build_model
-from profile_alignment.params import DEFAULT_PARAMS, ProfileParams
-from profile_alignment.viterbi import viterbi
 from riot_na.config import GENE_DB_DIR
 from riot_na.data.model import (
     AlignmentsAA,
@@ -20,6 +17,9 @@ from riot_na.data.model import (
     Scheme,
     SchemeAlignment,
 )
+from riot_na.schemes.profile.model import build_model
+from riot_na.schemes.profile.params import DEFAULT_PARAMS, ProfileParams
+from riot_na.schemes.profile.viterbi import viterbi
 from riot_na.schemes.scheme_alignment import SchemeAligner
 
 

@@ -13,11 +13,11 @@ from functools import cache
 from pathlib import Path
 from typing import Literal, Optional
 
-from profile_alignment.segments import Coord, SegmentDef, segment_defs
 from riot_na.common.fasta import parse_fasta
 from riot_na.config import GENE_DB_DIR
 from riot_na.data.model import ChainType, Locus, Organism, Scheme
 from riot_na.data.scheme_definitions import get_legal_positions
+from riot_na.schemes.profile.segments import Coord, SegmentDef, segment_defs
 
 GeneKind = Literal["V", "J"]
 

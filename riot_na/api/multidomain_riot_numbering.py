@@ -28,9 +28,11 @@ from riot_na.data.model import (
     CScheme,
     Organism,
     Scheme,
+    SchemeNumberingEngine,
     SegmentedAirrRearrangementEntryAA,
     SegmentedAirrRearrangementEntryNT,
 )
+from riot_na.schemes.scheme_aligner_factory import create_scheme_aligner
 from riot_na.schemes.scheme_alignment import SchemeAligner
 
 
@@ -190,6 +192,7 @@ def create_multidomain_riot_nt(
     db_dir: Path = GENE_DB_DIR,
     c_genes_organism: Optional[Organism] = None,
     params: AlignerParams = DEFAULT_ALIGNER_PARAMS,
+    scheme_numbering_engine: SchemeNumberingEngine = SchemeNumberingEngine.SSW,
 ) -> MultidomainRiotNumberingNT:
     """
     Factory function for creating MultidomainRiotNumberingNT object, which numbers all domains of multiple domain
@@ -205,6 +208,9 @@ def create_multidomain_riot_nt(
     to the germlines, a warning is printed as the minimum sequence identity of C alignments may need lowering.
     - params : Thresholds and Smith-Waterman parameters of the gene aligners (default: the established RIOT settings,
     see riot_na.alignment.params). To change them pass a modified copy of DEFAULT_ALIGNER_PARAMS.
+    - scheme_numbering_engine : Algorithm placing the aligned query on the numbering scheme: "ssw" (default, local
+    Smith-Waterman alignment to the scheme germline, mirrors the indels of the pairwise alignment) or "profile"
+    (glocal alignment of the whole domain to a profile HMM of the scheme, see the README).
 
     Returns:
     -----------
@@ -217,7 +223,7 @@ def create_multidomain_riot_nt(
     vjc_alignment_translator_aa = create_vjc_alignment_translator_aa(
         allowed_species=allowed_species, db_dir=db_dir, c_genes_organism=c_genes_organism, params=params
     )
-    scheme_aligner = SchemeAligner(allowed_species=allowed_species, db_dir=db_dir)
+    scheme_aligner = create_scheme_aligner(scheme_numbering_engine, allowed_species=allowed_species, db_dir=db_dir)
     return MultidomainRiotNumberingNT(segment_vdjc_aligner_nt, vjc_alignment_translator_aa, scheme_aligner)
 
 
@@ -226,6 +232,7 @@ def create_multidomain_riot_aa(
     db_dir: Path = GENE_DB_DIR,
     c_genes_organism: Optional[Organism] = None,
     params: AlignerParams = DEFAULT_ALIGNER_PARAMS,
+    scheme_numbering_engine: SchemeNumberingEngine = SchemeNumberingEngine.SSW,
 ) -> MultidomainRiotNumberingAA:
     """
     Factory function for creating MultidomainRiotNumberingAA object, which numbers all domains of multiple domain
@@ -241,6 +248,9 @@ def create_multidomain_riot_aa(
     to the germlines, a warning is printed as the minimum sequence identity of C alignments may need lowering.
     - params : Thresholds and Smith-Waterman parameters of the gene aligners (default: the established RIOT settings,
     see riot_na.alignment.params). To change them pass a modified copy of DEFAULT_ALIGNER_PARAMS.
+    - scheme_numbering_engine : Algorithm placing the aligned query on the numbering scheme: "ssw" (default, local
+    Smith-Waterman alignment to the scheme germline, mirrors the indels of the pairwise alignment) or "profile"
+    (glocal alignment of the whole domain to a profile HMM of the scheme, see the README).
 
     Returns:
     -----------
@@ -250,7 +260,7 @@ def create_multidomain_riot_aa(
     segment_vjc_aligner_aa = create_segment_vjc_aligner_aa(
         allowed_species=allowed_species, db_dir=db_dir, c_genes_organism=c_genes_organism, params=params
     )
-    scheme_aligner = SchemeAligner(allowed_species=allowed_species, db_dir=db_dir)
+    scheme_aligner = create_scheme_aligner(scheme_numbering_engine, allowed_species=allowed_species, db_dir=db_dir)
     return MultidomainRiotNumberingAA(segment_vjc_aligner_aa, scheme_aligner)
 
 
@@ -260,9 +270,14 @@ def get_or_create_multidomain_riot_nt(
     db_dir: Path = GENE_DB_DIR,
     c_genes_organism: Optional[Organism] = None,
     params: AlignerParams = DEFAULT_ALIGNER_PARAMS,
+    scheme_numbering_engine: SchemeNumberingEngine = SchemeNumberingEngine.SSW,
 ) -> MultidomainRiotNumberingNT:
     return create_multidomain_riot_nt(
-        allowed_species=allowed_species, db_dir=db_dir, c_genes_organism=c_genes_organism, params=params
+        allowed_species=allowed_species,
+        db_dir=db_dir,
+        c_genes_organism=c_genes_organism,
+        params=params,
+        scheme_numbering_engine=scheme_numbering_engine,
     )
 
 
@@ -272,7 +287,12 @@ def get_or_create_multidomain_riot_aa(
     db_dir: Path = GENE_DB_DIR,
     c_genes_organism: Optional[Organism] = None,
     params: AlignerParams = DEFAULT_ALIGNER_PARAMS,
+    scheme_numbering_engine: SchemeNumberingEngine = SchemeNumberingEngine.SSW,
 ) -> MultidomainRiotNumberingAA:
     return create_multidomain_riot_aa(
-        allowed_species=allowed_species, db_dir=db_dir, c_genes_organism=c_genes_organism, params=params
+        allowed_species=allowed_species,
+        db_dir=db_dir,
+        c_genes_organism=c_genes_organism,
+        params=params,
+        scheme_numbering_engine=scheme_numbering_engine,
     )

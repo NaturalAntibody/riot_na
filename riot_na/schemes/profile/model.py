@@ -25,7 +25,9 @@ from typing import Literal, Optional, Union
 
 import numpy as np
 
-from profile_alignment.estimation import (
+from riot_na.data.model import ChainType, Locus, Organism, Scheme
+from riot_na.data.scheme_definitions import get_legal_positions
+from riot_na.schemes.profile.estimation import (
     ALPHABET,
     BACKGROUND,
     emission_probabilities,
@@ -33,22 +35,20 @@ from profile_alignment.estimation import (
     log_odds,
     residue_counts,
 )
-from profile_alignment.germlines import (
+from riot_na.schemes.profile.germlines import (
     Germline,
     chain_segments,
     framework_slots,
     germlines_for,
     segment_of,
 )
-from profile_alignment.params import DEFAULT_PARAMS, ProfileParams
-from profile_alignment.segments import (
+from riot_na.schemes.profile.params import DEFAULT_PARAMS, ProfileParams
+from riot_na.schemes.profile.segments import (
     Coord,
     SegmentDef,
     canonical_coords,
     canonical_ops,
 )
-from riot_na.data.model import ChainType, Locus, Organism, Scheme
-from riot_na.data.scheme_definitions import get_legal_positions
 
 NEG_INF = float("-inf")
 StateKind = Literal["M", "I", "D", "S", "B", "B0", "E", "E0"]

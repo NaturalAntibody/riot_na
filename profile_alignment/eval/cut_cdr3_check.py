@@ -9,12 +9,12 @@ import json
 import random
 import sys
 
-from profile_alignment.aligner import ProfileSchemeAligner
-from profile_alignment.params import ProfileParams
 from riot_na.airr.airr_builder_aa import AirrBuilderAA
 from riot_na.api.domain_numbering import number_domain_aa
 from riot_na.api.riot_numbering import create_riot_aa
 from riot_na.data.model import AirrRearrangementEntryAA, Scheme
+from riot_na.schemes.profile.aligner import ProfileSchemeAligner
+from riot_na.schemes.profile.params import ProfileParams
 
 
 def main() -> None:

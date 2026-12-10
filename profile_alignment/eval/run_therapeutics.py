@@ -18,8 +18,6 @@ from typing import Any, Optional
 import click
 from tqdm import tqdm
 
-from profile_alignment.aligner import ProfileSchemeAligner
-from profile_alignment.params import ProfileParams
 from riot_na.airr.airr_builder_aa import AirrBuilderAA
 from riot_na.api.domain_numbering import number_domain_aa
 from riot_na.api.multidomain_riot_numbering import create_multidomain_riot_aa
@@ -30,6 +28,8 @@ from riot_na.data.model import (
     Scheme,
     SegmentedAirrRearrangementEntryAA,
 )
+from riot_na.schemes.profile.aligner import ProfileSchemeAligner
+from riot_na.schemes.profile.params import ProfileParams
 from riot_na.schemes.scheme_alignment import SchemeAligner
 
 REPO = Path(__file__).resolve().parents[2]

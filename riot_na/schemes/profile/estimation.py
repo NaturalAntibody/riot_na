@@ -5,8 +5,8 @@ from typing import Hashable, Sequence
 
 import numpy as np
 
-from profile_alignment.params import ProfileParams
 from riot_na.data.constants import BLOSUM_62
+from riot_na.schemes.profile.params import ProfileParams
 
 ALPHABET = "ACDEFGHIKLMNPQRSTVWY"
 AA_INDEX = {aa: i for i, aa in enumerate(ALPHABET)}

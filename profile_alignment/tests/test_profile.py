@@ -3,18 +3,18 @@ from pathlib import Path
 
 import pytest
 
-from profile_alignment.aligner import ProfileSchemeAligner
-from profile_alignment.germlines import (
+from riot_na.data.model import AlignmentString, ChainType, Locus, Organism, Scheme
+from riot_na.schemes.profile.aligner import ProfileSchemeAligner
+from riot_na.schemes.profile.germlines import (
     chain_segments,
     germlines_for,
     load_germlines,
     segment_of,
 )
-from profile_alignment.model import build_model
-from profile_alignment.params import ProfileParams
-from profile_alignment.segments import canonical_coords, segment_defs
-from profile_alignment.viterbi import viterbi
-from riot_na.data.model import AlignmentString, ChainType, Locus, Organism, Scheme
+from riot_na.schemes.profile.model import build_model
+from riot_na.schemes.profile.params import ProfileParams
+from riot_na.schemes.profile.segments import canonical_coords, segment_defs
+from riot_na.schemes.profile.viterbi import viterbi
 from riot_na.schemes.scheme_alignment import (
     fix_imgt_cdrs_numbering,
     get_scheme_residue_mapping,

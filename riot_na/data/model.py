@@ -105,6 +105,19 @@ class Scheme(str, Enum):
 
 
 @unique
+class SchemeNumberingEngine(str, Enum):
+    """
+    Algorithm that places the germline-aligned query on the numbering scheme.
+
+    SSW: local Smith-Waterman alignment of the query to the scheme germline, indels are copied from the pairwise
+    alignment. PROFILE: glocal Viterbi alignment of the whole domain to a profile HMM of the scheme.
+    """
+
+    SSW = "ssw"
+    PROFILE = "profile"
+
+
+@unique
 class CScheme(str, Enum):
     """Numbering schemes of the constant region (human IGHG1-4, IGKC and IGLC)."""
 
