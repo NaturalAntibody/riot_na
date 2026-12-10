@@ -43,6 +43,9 @@ types-psutil = "^5.9.5.17"
 types-tqdm = "^4.66.0.5"
 commitizen = "^4.4.1"
 pandas = "^2.0.0"
+structural-utils = {git = "https://github.com/NaturalAntibody/structural_utils.git", python = ">=3.10,<3.12"}
+prody = "^2.6.1"
+matplotlib = "^3.9"
 
 [tool.poetry.group.release.dependencies]
 python-semantic-release = "^10.0"
