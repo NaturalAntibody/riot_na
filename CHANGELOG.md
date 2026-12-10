@@ -1,6 +1,61 @@
 # CHANGELOG
 
 
+## v6.0.0 (2026-12-10)
+
+### ⚠ BREAKING CHANGES
+
+- `return_all_domains` is removed from `create_riot_aa` / `create_riot_nt`, `get_or_create_riot_aa` / `get_or_create_riot_nt` and `run_on_sequence`; use `create_multidomain_riot_aa` / `create_multidomain_riot_nt` instead. `use_segment_aligner` is removed from `create_vjc_aligner_aa` / `create_vdjc_aligner_nt` (use `create_segment_vjc_aligner_aa` / `create_segment_vdjc_aligner_nt`). `run_on_sequence` arguments after `extend_alignment` are keyword-only.
+
+### Features
+
+- **alignment**: Align equal-score V start and J end residues with extend_alignment ([`e48952e`](https://github.com/NaturalAntibody/riot_na/commit/e48952e6b335542312e0177153d51d46524b9c1b))
+
+- **alignment**: C genes organism, AlignerParams, E-value and Gumbel recalibration ([`858a858`](https://github.com/NaturalAntibody/riot_na/commit/858a858e5a9720941f1ebedc18956555f85df643))
+
+- Number and annotate constant regions, align to selected germlines ([`0049f91`](https://github.com/NaturalAntibody/riot_na/commit/0049f91f4b0159dccf23baef419946960ee789a6))
+
+### Bug Fixes
+
+- **scheme_mappings**: Place the 7-residue FR1 deletion of mouse IGKV-7BE5 at IMGT positions 4-10 ([`3af3c9e`](https://github.com/NaturalAntibody/riot_na/commit/3af3c9e5438dde3c83e5ac0358c15e536254512d))
+
+- **scheme_mappings**: Move the FR1 gap of mouse IGKV-3DQK from IMGT position 9 to 10 ([`962fb18`](https://github.com/NaturalAntibody/riot_na/commit/962fb182cdcbe44bc637a7e981d4615d41d56bbd))
+
+- **scheme_mappings**: Re-lay the CDR2 gaps of 11 alpaca germlines by the scheme rule ([`a25b388`](https://github.com/NaturalAntibody/riot_na/commit/a25b3888885503380ea76d49407b6ebdf42710bf))
+
+- **scheme_mappings**: Place the gap of one-residue-short mouse kappa CDR-L1 at the insertion site ([`0d1c666`](https://github.com/NaturalAntibody/riot_na/commit/0d1c6669d058681a954ab39b782682abdfbcf131))
+
+- **scheme_mappings**: Correct mouse IGKV-7BE5 scheme mappings in all schemes ([`e396216`](https://github.com/NaturalAntibody/riot_na/commit/e3962167f5216326dc335efee87c29dc3cea7f7a))
+
+- **multidomain**: End domains at the extended V start of the next domain, without overlaps ([`b95a439`](https://github.com/NaturalAntibody/riot_na/commit/b95a4391f1741c374c28ee43ffe7b21c460b04d9))
+
+- **multidomain**: Report reverse complemented query of domains on the opposite strand ([`2b65ba1`](https://github.com/NaturalAntibody/riot_na/commit/2b65ba103964b3d3f82f451722178b81cfc5db64))
+
+### Refactoring
+
+- Separate single domain and multidomain numbering flows (**breaking**, see above) ([`761cf59`](https://github.com/NaturalAntibody/riot_na/commit/761cf59c69efd495815daae045d96f3db055ebaf))
+
+### Build System
+
+- Switch ssw-aligner and alp dependencies to PyPI ([`f4eb039`](https://github.com/NaturalAntibody/riot_na/commit/f4eb039949cb540507754550f6ada30f1ca6c3e6))
+
+- Rename Rust extension to riot_prefiltering, upgrade dependencies and CI ([`a6dd081`](https://github.com/NaturalAntibody/riot_na/commit/a6dd08121dfabc7086e14ade0c7e5ed8d25129db))
+
+### Documentation
+
+- **scheme_mappings**: Summarise the germline scheme mapping fixes and track docs/ ([`b2ccb2e`](https://github.com/NaturalAntibody/riot_na/commit/b2ccb2e011cd3634c5e199d6a679089bf705f282))
+
+- **scheme_definitions**: Explain that Kabat and Chothia CDR ranges differ by design ([`ee271f6`](https://github.com/NaturalAntibody/riot_na/commit/ee271f6015c1410c448aa4840f3ece6226e5b523))
+
+- Add table of contents to README ([`cfe6d95`](https://github.com/NaturalAntibody/riot_na/commit/cfe6d95fcf77672e88c177e13acd194cf4a94dff))
+
+- Document C numbering, multidomain API, AlignerParams and migration from 5.x ([`4a96f38`](https://github.com/NaturalAntibody/riot_na/commit/4a96f38227fcc8f7d091872ecdcd9fecb35f2c5d))
+
+### Testing
+
+- Tests of C numbering, gene selection, aligner params, Gumbel and regression baselines ([`3dc0352`](https://github.com/NaturalAntibody/riot_na/commit/3dc03527939eecf678e2268bf6f4a4ae6803a734))
+
+
 ## v5.3.1 (2026-11-18)
 
 ### Build System

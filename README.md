@@ -174,6 +174,12 @@ genes, and it only covers the part of the query that was aligned on the nucleoti
 of the nucleotide J or C alignment before translation). Beware that the extended residues are not truly part of the
 alignment.
 
+For amino acid sequences, `extend_alignment` aligns the V start and J end residues instead of only forcing them. Of the
+equally scoring optimal alignments, the one reaching furthest towards the germline start (V) and end (J) is taken, and
+the extra residues are aligned, with insertions if needed, instead of being forced as ungapped matches. E.g. catumaxomab
+VH `EVQLL...` against germline `QVQL...` is numbered `E1 V2 Q3 L3.1 L4` (before: `V1 Q2 L3 L4 E5`). C alignments,
+nucleotide numbering and numbering without `extend_alignment` are unchanged.
+
 The alpaca J gene `ighJ-5` has no last `S` in its germline (`...TVS` instead of `...TVSS` of the other J genes). With
 `extend_alignment`, an `S` following the J alignment in the query is added as one more residue, so it is numbered as
 the last FR4 position (128). This is done for amino acid sequences only, for this gene only and for a single residue.
@@ -410,6 +416,10 @@ Multidomain numbering is created with `create_multidomain_riot_aa` / `create_mul
 `SegmentedAirrRearrangementEntryAA` / `SegmentedAirrRearrangementEntryNT`, one per domain (a single entry without
 alignments if no domain is found). Multidomain numbering uses a different, segment based V gene search, so a single
 domain sequence may get different results than in single domain numbering.
+
+Domain segments cover the whole query without overlaps: the first starts at the query start and every next one starts
+where the preceding one ends. A domain ends at the (extended) V start of the next domain, so the CDR3/J of a domain and
+the N-terminal residues of the next one are not cut off.
 
 ```python
 from riot_na import create_multidomain_riot_aa, Organism, Scheme, MultidomainRiotNumberingAA, SegmentedAirrRearrangementEntryAA
