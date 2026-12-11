@@ -1,0 +1,9 @@
+gene	allele	species	accession	functionality	label	partial	gapped
+IGHD1	IGHD1*01	Vicugna pacos	AM773729	F	D-REGION		tattacgcttattggcttggagatgctgg
+IGHD2	IGHD2*01	Vicugna pacos	AM773729	F	D-REGION		acatactatagtggtagttactactacacc
+IGHD3	IGHD3*01	Vicugna pacos	AM773729	F	D-REGION		gtattactactgctcaggctatgggtgttatgac
+IGHD4	IGHD4*01	Vicugna pacos	AM773729	F	D-REGION		ttactatagcgactatgac
+IGHD5	IGHD5*01	Vicugna pacos	AM773729	F	D-REGION		agactacgggttggggtac
+IGHD6	IGHD6*01	Vicugna pacos	AM773729	F	D-REGION		gtacggtagtagctggtac
+IGHD7	IGHD7*01	Vicugna pacos	AM773729	F	D-REGION		gaactggtggcaccta
+IGHD8	IGHD8*01	Vicugna pacos	AM773729	F	D-REGION		ctaactggagc

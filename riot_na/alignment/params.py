@@ -245,6 +245,18 @@ class AlignerParams:  # pylint: disable=too-many-instance-attributes
         ),
     )
 
+    # C domain targets (CH1, CH2, ... CL), aligned one by one; same settings as c_aa until recalibrated
+    c_domain_aa: AAGeneParams = AAGeneParams(
+        prefiltering=PrefilteringParams(kmer_size=3, distance_threshold=3, top_n=5, modulo_n=2),
+        aligner=AASSWParams(gap_extend_penalty=5),
+        thresholds=AAThresholds(
+            e_value_threshold=4e-12,
+            alignment_length_threshold=4,
+            min_seq_identity=0.8,
+            min_internal_alignment_length=50,
+        ),
+    )
+
     segment_v_nt: SegmentGeneParams = SegmentGeneParams(
         prefiltering=SegmentPrefilteringParams(
             kmer_size=5,
@@ -261,6 +273,15 @@ class AlignerParams:  # pylint: disable=too-many-instance-attributes
             kmer_size=3, distance_threshold=4, top_n=12, modulo_n=1, min_prefiltering_coverage=32, min_segment_length=35
         ),
         thresholds=SegmentAAThresholds(e_value_threshold=3.7e-17, alignment_length_threshold=50),
+    )
+
+    # C domain targets found by the segment prefiltering (variant B of c_domain_aa)
+    segment_c_domain_aa: SegmentAAGeneParams = SegmentAAGeneParams(
+        prefiltering=SegmentPrefilteringParams(
+            kmer_size=3, distance_threshold=3, top_n=5, modulo_n=2, min_prefiltering_coverage=30, min_segment_length=50
+        ),
+        aligner=AASSWParams(gap_extend_penalty=5),
+        thresholds=SegmentAAThresholds(e_value_threshold=4e-12, alignment_length_threshold=4, min_seq_identity=0.8),
     )
 
     def ssw_params(self) -> list[Union[NTSSWParams, AASSWParams]]:

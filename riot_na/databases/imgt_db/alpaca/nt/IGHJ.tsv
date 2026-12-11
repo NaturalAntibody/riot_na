@@ -1,0 +1,8 @@
+gene	allele	species	accession	functionality	label	partial	gapped
+IGHJ1	IGHJ1*01	Vicugna pacos	AM773729	ORF	J-REGION		cttcccccattgctggggcacctgggcacctgggcaccgtgtcctcag
+IGHJ2	IGHJ2*01	Vicugna pacos	AM773729	F	J-REGION		gctacaggtatctcgaagtttggggccagggcaccctggtcactgtctcctcag
+IGHJ3	IGHJ3*01	Vicugna pacos	AM773729	F	J-REGION		caatgctttggacgcatggggccaggggaccctggtcactgtctcctcag
+IGHJ4	IGHJ4*01	Vicugna pacos	AM773729	F	J-REGION		atgagtatgactactggggccaggggacccaggtcaccgtctcctcag
+IGHJ5	IGHJ5*01	Vicugna pacos	AM773729	F	J-REGION		acccccagtttgaatactggggccagggcaccctggtcactgtctcag
+IGHJ6	IGHJ6*01	Vicugna pacos	AM773729	F	J-REGION		ctgactttggttcctggggccaggggacccaggtcaccgtctcctcgg
+IGHJ7	IGHJ7*01	Vicugna pacos	AM773729	F	J-REGION		attactacggcatggactactggggcaaagggaccctggtcaccgtctcctcag

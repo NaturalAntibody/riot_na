@@ -500,6 +500,8 @@ class GeneAA:
     species: Organism
     locus: Locus
     sequence: GeneSequence
+    # all genes with this exact sequence (C domain targets); empty when name is the only one
+    names: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

@@ -1,0 +1,10 @@
+gene	allele	species	accession	functionality	label	partial	gapped
+IGHJ1	IGHJ1*01	Mus musculus_BALB/c	V00762	F	J-REGION		ctactggtacttcgatgtctggggcgcagggaccacggtcaccgtctcctcag
+IGHJ1	IGHJ1*02	Mus musculus	V00770	F	J-REGION		ctactggtacttcgatgtctggggcgcagggaccacggtcaccgtttcctcag
+IGHJ1	IGHJ1*03	Mus musculus_A/J	X63164	F	J-REGION		ctactggtacttcgatgtctggggcacagggaccacggtcaccgtctcctcag
+IGHJ2	IGHJ2*01	Mus musculus	V00770	F	J-REGION		actactttgactactggggccaaggcaccactctcacagtctcctcag
+IGHJ2	IGHJ2*02	Mus musculus	S73821	F	J-REGION		actactttgactactggggccaaggcacctctctcacagtctcctcag
+IGHJ2	IGHJ2*03	Mus musculus	S77041	F	J-REGION		tactttgactactggggccaaggcaccagtctcacagtctcctcag
+IGHJ3	IGHJ3*01	Mus musculus	V00770	F	J-REGION		cctggtttgcttactggggccaagggactctggtcactgtctctgcag
+IGHJ3	IGHJ3*02	Mus musculus	S73821	P	J-REGION		cctggtttggttagtggggccaagggactctggtcactgtctctgcag
+IGHJ4	IGHJ4*01	Mus musculus	V00770	F	J-REGION		attactatgctatggactactggggtcaaggaacctcagtcaccgtctcctcag

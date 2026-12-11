@@ -1,0 +1,11 @@
+gene	allele	species	accession	functionality	label	partial	gapped
+IGKJ1	IGKJ1*01	Homo sapiens	J00242	F	J-REGION		gtggacgttcggccaagggaccaaggtggaaatcaaac
+IGKJ2	IGKJ2*01	Homo sapiens	J00242	F	J-REGION		tgtacacttttggccaggggaccaagctggagatcaaac
+IGKJ2	IGKJ2*02	Homo sapiens	Z70260	(F)	J-REGION		gtgcacttttggccaggggaccaagctggagatcaaac
+IGKJ2	IGKJ2*03	Homo sapiens	U95246	(F)	J-REGION		tgtacagttttggccaggggaccaagctggagatcaaac
+IGKJ2	IGKJ2*04	Homo sapiens	IMGT000100	F	J-REGION		tgtgcagttttggccaggggaccaagctggagatcaaac
+IGKJ3	IGKJ3*01	Homo sapiens	J00242	F	J-REGION		attcactttcggccctgggaccaaagtggatatcaaac
+IGKJ4	IGKJ4*01	Homo sapiens	J00242	F	J-REGION		gctcactttcggcggagggaccaaggtggagatcaaac
+IGKJ4	IGKJ4*02	Homo sapiens	AF103571	(F)	J-REGION		gctcacgttcggcggagggaccaaggtggagatcaaac
+IGKJ4	IGKJ4*03	Homo sapiens	IMGT000273	ORF	J-REGION		gctcaacttcggcggagggaccaaggtggagatcaaac
+IGKJ5	IGKJ5*01	Homo sapiens	J00242	F	J-REGION		gatcaccttcggccaagggacacgactggagattaaac
