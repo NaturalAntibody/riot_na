@@ -149,6 +149,79 @@ used for tuning are not in the repo.
 15. **Not pushed / not reviewed.** No PR yet; commit history is local; pre-commit hooks pass (isort/black/pylint/flake8/mypy,
     commitizen). Commits need `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` per our convention; never `--no-verify`.
 
+## 4b. IMGT gapped strings: decoder, comparison with the whole-gene mapping, exclusions (details)
+
+Code: `riot_na/schemes/imgt_gapped.py` (`decode_gapped`, `IMGT_GAPPED_SLOTS`, `GappedDomain`), rows for the HMMs in
+`riot_na/schemes/profile/c_domain_model.py` (`row_of_gapped`, `gapped_rows`). Tests: `tests/test_c_domains.py`
+(`test_gapped_*`, `test_profile_agrees_with_imgt_numbering_of_held_out_species`).
+
+### Layout of a gapped string
+One column per slot, `.` = no residue, trailing dots omitted: 1.8-1.1 | 1-15 | 15.1-15.3 | 16-31 | 34-45 | 45.1-45.7 |
+77-84 | 84.1-84.7 | 85.7-85.1 | 85-96 | 96.1-96.2 | 97-128 (129 columns), then for CHS records (CH3-CHS, CH4-CHS) 129, 130,
+... (up to 148 for the IGHM/IGHA tailpiece; the decoder allows up to 159). Positions 32, 33 and 46-76 do not exist in a C domain.
+Every one of the 222 targets (human 115, mouse 86, alpaca 21) fits, and the decoded residues rebuild the record sequence.
+H-CH2 records of IGHA/IGHD start with hinge residues in front of the domain columns (`GappedDomain.hinge`); they are read as hinge
+if that puts C23/C104 in place (otherwise the plain reading).
+
+### Differences between the decoded gapped strings and the repo's whole-gene mapping (human `*01` records)
+Compared per domain and position for IGHG1-4, IGKC, IGLC1-3 (domains of IGHG1/3/4 CH1/CH2, IGKC and IGLC2 are identical):
+
+| Gene / domain | Positions | Gapped string | Whole-gene mapping (`c_scheme_mapping.csv`) | Cause |
+|---|---|---|---|---|
+| IGHG1, 2, 3, 4 CH3-CHS | CH3_129, CH3_130 | G, K | none | the mapping stops at 128 (CHS positions are not numbered); not a conflict |
+| IGHG2 CH2 | CH2_1.6 / 1.5 / 1.4 | 1.6 A, 1.5 P, 1.4 gap | 1.6 gap, 1.5 A, 1.4 P | IMGT's gapped string leaves a gap *inside* the leading insertion (aligned to the IGHG1 CH2 start), the mapping packs the same three residues towards position 1. Same residues, different slots |
+| IGHG2 CH3 | CH3_38 | A | S | residue differs, not the numbering: the repo's single IGHG2 germline has the `SDIS...` variant (IGHG2*06) while the gapped record of IGHG2*01 etc. has `SDIA...` |
+| IGLC1, IGLC3 | CL_1.5 / CL_1.4 | no residue | G, Q | the mapping numbers the first two residues of lambda C (`GQ...`) as insertions 1.5, 1.4; the gapped string has no residues there (the same residues sit elsewhere/are absent from the domain record) |
+
+All other positions (> 98 % of residues) are identical. So the SSW reference numbering and the IMGT gapped numbering agree
+on the reference genes except for these leading-end placement differences, which are in the part of the IMGT table that is a convention.
+Which of the two is "right" for these slots was not decided (the HMM trained on the gapped strings follows the gapped strings).
+
+### Records excluded from HMM training (`gapped_rows`)
+Criteria: conserved cysteines IMGT 23 and 104 both `C` in the decoded positions, and all 95 positions accounted for
+(M + D = 95). 211 of 222 targets pass the cysteine test and 200 are used (dedup by row); excluded:
+
+| Species | Record (label) | Residues | C23 / C104 | Reason |
+|---|---|---|---|---|
+| human | IGHG3*02 CH1 | 11 | none / none | partial record (111 dots) |
+| human | IGHG3*02 CH2 | 17 | none / none | partial (100 dots) |
+| human | IGHG3*02 CH3-CHS | 11 | none / none | partial (120 dots) |
+| human | IGHGP*02 CH3-CHS | 26 | L / none | partial pseudogene fragment |
+| human | IGHM*02 CH1 | 17 | none / none | partial |
+| human | IGHM*02 CH2 (two records) | 17 / 82 | none / none, C / none | partial |
+| human | IGHM*02 CH3 (two records) | 25 / 43 | none / C, C / none | partial |
+| human | IGLC2*03 C-REGION | 35 | none / C | partial |
+| human | IGKC*02 C-REGION | 107 | C / **G** | full record, real allele variant (C104 -> G, `...KVYAGEVTHQG...`) |
+| mouse | IGHA*02 H-CH2 | 68 | C / none | partial |
+| mouse | IGHD*03 CH3 | 107 | F / E | full length, C23/C104 not cysteines: IGHD*03 CH3 diverges (or IMGT gapped columns are shifted) |
+| mouse | IGHE*06 CH1, CH2, CH3, CH4-CHS | 91 / 107 / 107 / 117 | D/H, F/K, V/V, N/H | IGHE*06 gapped strings differ from other IGHE alleles in column placement (e.g. CH4-CHS has no leading dots, CH1 has gaps where *01 has none): IMGT record shifted, so decoded positions are wrong |
+| mouse | IGHG1*03 and IGHG1*04 CH1; IGHG1*03, IGHG1*04 CH3-CHS | 97, 107 | G/H, D/H | the gapped column placement of these alleles disagrees with IGHG1*01 (same sequence region): suspected shifted records |
+| mouse | IGHG2A*03 CH2, CH3-CHS | 110, 107 | V/V, D/H | same: suspected shifted records |
+
+Notes:
+* "Partial" = most columns are dots (e.g. 111 dots of 122); they carry too few residues to be a row.
+* The suspected shifted mouse alleles were not investigated individually; their sequences are in the targets (and are aligned
+  and numbered by the HMM trained on the other alleles), only their own numbering is not used for training or as ground truth.
+  If they are required as truth, check them on imgt.org.
+* Dedup: identical rows are kept once per domain (CH1 49, CH2 57, CH3 75, CL 19 unique rows in `c_domain_profile_rows.tsv`).
+* The evaluation of the numbering engines against the gapped truth uses only records that pass the cysteine test, so figures
+  are not affected by these records.
+
+### How accurate are the numbering engines against this truth (label agreement per residue, positions <= 128)
+| | human (104 domains) | mouse (75) | alpaca (21) |
+|---|---|---|---|
+| HMM, trained on the gapped rows, in-sample | 0.998 | 0.997 | 0.951 |
+| HMM, leave-one-species-out | 0.983 | 0.950 | 0.939 |
+| **SSW** reference alignment to human IGHG1 / IGKC / IGLC1 (numbering gate for species disabled for this test) | 0.917 | 0.812 | 0.847 |
+
+SSW per-domain: median 1.0 for human (27 of 104 domains < 0.9: the divergent isotypes IGHM/IGHD/IGHE/IGHA, e.g. IGHD CH3 0.52,
+IGHM CH3 0.57, IGHE CH2 0.41), median 0.82 for mouse (41 of 75 < 0.9; mouse IGHM CH2 0.27, IGHE CH2 0.40, IGHM CH1 0.44),
+0.83 for alpaca (11 of 21). Currently `CDomainNumberer` does **not** number non-human domains by SSW at all
+(`species != HOMO_SAPIENS` -> None); the test above bypassed that gate and applied the human mappings with the domain aligned to
+the human reference domain. **Conclusion: SSW-based numbering is not accurate enough to be the default for non-human C domains**
+(18-19 % of residues mislabelled for mouse/alpaca, and 8 % even for human non-IgG isotypes); the profile HMM is. Open decision:
+use the HMM for non-human domains (and divergent human isotypes) also with `scheme_numbering_engine="ssw"` in IMGT scheme.
+
 ## 5. Suggested next steps (PLAN.md TODO order)
 
 1. Recalibrate thresholds for the domain aligners.
