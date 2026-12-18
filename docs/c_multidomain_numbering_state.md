@@ -171,7 +171,7 @@ Compared per domain and position for IGHG1-4, IGKC, IGLC1-3 (domains of IGHG1/3/
 | IGHG1, 2, 3, 4 CH3-CHS | CH3_129, CH3_130 | G, K | none | the mapping stops at 128 (CHS positions are not numbered); not a conflict |
 | IGHG2 CH2 | CH2_1.6 / 1.5 / 1.4 | 1.6 A, 1.5 P, 1.4 gap | 1.6 gap, 1.5 A, 1.4 P | IMGT's gapped string leaves a gap *inside* the leading insertion (aligned to the IGHG1 CH2 start), the mapping packs the same three residues towards position 1. Same residues, different slots |
 | IGHG2 CH3 | CH3_38 | A | S | residue differs, not the numbering: the repo's single IGHG2 germline has the `SDIS...` variant (IGHG2*06) while the gapped record of IGHG2*01 etc. has `SDIA...` |
-| IGLC1, IGLC3 | CL_1.5 / CL_1.4 | no residue | G, Q | the mapping numbers the first two residues of lambda C (`GQ...`) as insertions 1.5, 1.4; the gapped string has no residues there (the same residues sit elsewhere/are absent from the domain record) |
+| IGLC1, IGLC3 | CL_1.5 / CL_1.4 | no residue | G, Q | the mapping numbers the first two residues of lambda C (`GQ...`) as insertions 1.5, 1.4; the gapped string has no residues there (not investigated why: the gapped record and the whole-gene mapping disagree on these two residues) |
 
 All other positions (> 98 % of residues) are identical. So the SSW reference numbering and the IMGT gapped numbering agree
 on the reference genes except for these leading-end placement differences, which are in the part of the IMGT table that is a convention.
@@ -179,28 +179,28 @@ Which of the two is "right" for these slots was not decided (the HMM trained on 
 
 ### Records excluded from HMM training (`gapped_rows`)
 Criteria: conserved cysteines IMGT 23 and 104 both `C` in the decoded positions, and all 95 positions accounted for
-(M + D = 95). 211 of 222 targets pass the cysteine test and 200 are used (dedup by row); excluded:
+(M + D = 95). 200 of the 222 targets pass (and all 200 are distinct rows); the 22 excluded are:
 
 | Species | Record (label) | Residues | C23 / C104 | Reason |
 |---|---|---|---|---|
 | human | IGHG3*02 CH1 | 11 | none / none | partial record (111 dots) |
 | human | IGHG3*02 CH2 | 17 | none / none | partial (100 dots) |
 | human | IGHG3*02 CH3-CHS | 11 | none / none | partial (120 dots) |
-| human | IGHGP*02 CH3-CHS | 26 | L / none | partial pseudogene fragment |
+| human | IGHGP*02 CH3-CHS | 26 | L / none | partial (26 residues, 8 dots) |
 | human | IGHM*02 CH1 | 17 | none / none | partial |
 | human | IGHM*02 CH2 (two records) | 17 / 82 | none / none, C / none | partial |
 | human | IGHM*02 CH3 (two records) | 25 / 43 | none / C, C / none | partial |
 | human | IGLC2*03 C-REGION | 35 | none / C | partial |
 | human | IGKC*02 C-REGION | 107 | C / **G** | full record, real allele variant (C104 -> G, `...KVYAGEVTHQG...`) |
 | mouse | IGHA*02 H-CH2 | 68 | C / none | partial |
-| mouse | IGHD*03 CH3 | 107 | F / E | full length, C23/C104 not cysteines: IGHD*03 CH3 diverges (or IMGT gapped columns are shifted) |
-| mouse | IGHE*06 CH1, CH2, CH3, CH4-CHS | 91 / 107 / 107 / 117 | D/H, F/K, V/V, N/H | IGHE*06 gapped strings differ from other IGHE alleles in column placement (e.g. CH4-CHS has no leading dots, CH1 has gaps where *01 has none): IMGT record shifted, so decoded positions are wrong |
-| mouse | IGHG1*03 and IGHG1*04 CH1; IGHG1*03, IGHG1*04 CH3-CHS | 97, 107 | G/H, D/H | the gapped column placement of these alleles disagrees with IGHG1*01 (same sequence region): suspected shifted records |
-| mouse | IGHG2A*03 CH2, CH3-CHS | 110, 107 | V/V, D/H | same: suspected shifted records |
+| mouse | IGHD*03 CH3 | 107 | F / E | full length, C23/C104 are not cysteines (cause not checked: divergent domain or shifted columns) |
+| mouse | IGHE*06 CH1, CH2, CH3, CH4-CHS | 91 / 107 / 107 / 117 | D/H, F/K, V/V, N/H | CH4-CHS of IGHE*06 has no leading dots while IGHE*04 (same sequence region) has four, so the columns look shifted; the other IGHE*06 domains were not inspected |
+| mouse | IGHG1*03 and IGHG1*04 CH1; IGHG1*03, IGHG1*04 CH3-CHS | 97, 107 | G/H, D/H | cause not checked (cysteines not at 23/104: shifted columns or divergent allele) |
+| mouse | IGHG2A*03 CH2, CH3-CHS | 110, 107 | V/V, D/H | cause not checked |
 
 Notes:
 * "Partial" = most columns are dots (e.g. 111 dots of 122); they carry too few residues to be a row.
-* The suspected shifted mouse alleles were not investigated individually; their sequences are in the targets (and are aligned
+* The mouse records that fail the cysteine test were not investigated individually; their sequences are in the targets (and are aligned
   and numbered by the HMM trained on the other alleles), only their own numbering is not used for training or as ground truth.
   If they are required as truth, check them on imgt.org.
 * Dedup: identical rows are kept once per domain (CH1 49, CH2 57, CH3 75, CL 19 unique rows in `c_domain_profile_rows.tsv`).
