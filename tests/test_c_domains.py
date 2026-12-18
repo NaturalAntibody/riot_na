@@ -1,0 +1,256 @@
+"""Per-domain C alignment: every C domain (CH1, CH2, CH3, CL, ...) of a multiple domain query is aligned separately."""
+
+import csv
+from pathlib import Path
+
+import pytest
+
+from riot_na.alignment.c_domain_aligner import (
+    CDomainAligner,
+    CDomainSegmentAligner,
+    read_c_domain_genes,
+)
+from riot_na.api.multidomain_riot_numbering import (
+    MultidomainRiotNumberingAA,
+    get_or_create_multidomain_riot_aa,
+)
+from riot_na.api.riot_numbering import get_or_create_riot_aa
+from riot_na.common.fasta import parse_fasta
+from riot_na.config import GENE_DB_DIR
+from riot_na.data.model import CDomainAlignerType, CScheme, Organism, Scheme
+from riot_na.schemes.c_domain_numbering import CDomainNumberer
+from riot_na.schemes.scheme_alignment import SchemeAligner
+
+THERAPEUTICS = Path("data/therapeutics.csv")
+needs_therapeutics = pytest.mark.skipif(not THERAPEUTICS.exists(), reason="data/therapeutics.csv is not available")
+
+VH = "EVQLVESGGGLVQPGGSLRLSCAASGFTFSSYAMSWVRQAPGKGLEWVSAISGSGGSTYYADSVKGRFTISRDNSKNTLYLQMNSLRAEDTAVYYCAKDYWGQGTLVTVSS"
+VK = "DIQMTQSPSSLSASVGDRVTITCRASQSISSYLNWYQQKPGKAPKLLIYAASSLQSGVPSRFSGSGSGTDFTLTISSLQPEDFATYYCQQSYSTPLTFGQGTKVEIK"
+VL = "QSALTQPASVSGSPGQSITISCTGTSSDVGGYNYVSWYQQHPGKAPKLMIYDVSNRPSGVSNRFSGSKSGNTASLTISGLQAEDEADYYCSSYTSSSTLVFGGGTKLTVL"
+LINKER = "GGGGSGGGGSGGGGS"
+
+
+def _domains(gene: str) -> dict[str, str]:
+    """IMGT domain records of the first allele of the human gene."""
+    with (GENE_DB_DIR / "imgt_db" / "human" / "c_domains.tsv").open(encoding="utf-8") as handle:
+        return {
+            r["label"]: r["sequence"]
+            for r in csv.DictReader(handle, delimiter="\t")
+            if f"{gene}*01" in r["names"].split(",")
+        }
+
+
+G1 = _domains("IGHG1")
+KC = _domains("IGKC")["C-REGION"]
+HINGE = "EPKSCDKTHTCPPCP"
+
+
+def c_labels(entries) -> list[str]:
+    return [e.c_domain for e in entries if e.domain_type == "C"]
+
+
+@pytest.fixture(name="riot_iterative", scope="module")
+def fixture_riot_iterative() -> MultidomainRiotNumberingAA:
+    return get_or_create_multidomain_riot_aa(c_domain_aligner=CDomainAlignerType.ITERATIVE)
+
+
+@pytest.fixture(name="riot_segment", scope="module")
+def fixture_riot_segment() -> MultidomainRiotNumberingAA:
+    return get_or_create_multidomain_riot_aa(c_domain_aligner=CDomainAlignerType.SEGMENT)
+
+
+def test_c_domain_database_has_unique_targets():
+    for species in (Organism.HOMO_SAPIENS, Organism.MUS_MUSCULUS, Organism.VICUGNA_PACOS):
+        genes = read_c_domain_genes(species)
+        assert genes
+        # identical domains of different genes are one target, its names list all of them
+        assert len({(gene.locus, gene.name.rsplit(":", 1)[1], gene.sequence) for gene in genes}) == len(genes)
+    ch1 = [g for g in read_c_domain_genes(Organism.HOMO_SAPIENS) if g.name == "IGHG1*01:CH1"][0]
+    assert "IGHG1*01" in ch1.names and len(ch1.names) > 1
+
+
+@pytest.mark.parametrize("aligner_class", [CDomainAligner, CDomainSegmentAligner])
+@pytest.mark.parametrize(
+    "query, labels",
+    [
+        (VH + G1["CH1"] + HINGE + G1["CH2"] + G1["CH3-CHS"], ["CH1", "CH2", "CH3-CHS"]),  # full heavy chain
+        ("MKTAYIA" + G1["CH2"] + G1["CH3-CHS"], ["CH2", "CH3-CHS"]),  # Fc fusion
+        (VH + G1["CH1"], ["CH1"]),
+        (VK + KC, ["C-REGION"]),
+        (VH + KC + HINGE + G1["CH2"] + G1["CH3-CHS"], ["C-REGION", "CH2", "CH3-CHS"]),  # CrossMab, CL instead of CH1
+        (VH + G1["CH1"] + LINKER + G1["CH1"] + HINGE + G1["CH2"] + G1["CH3-CHS"], ["CH1", "CH1", "CH2", "CH3-CHS"]),
+        (VH + LINKER + VK, []),
+    ],
+)
+def test_c_domains_in_synthetic_architectures(aligner_class, query: str, labels: list[str]):
+    aligner = aligner_class((Organism.HOMO_SAPIENS,))
+    domains = aligner.align(query)
+    assert [d.label for d in domains] == labels
+    # domains do not overlap and are sorted
+    for left, right in zip(domains, domains[1:]):
+        assert left.alignment.q_end <= right.alignment.q_start
+
+
+def test_iterative_domains_are_full_length():
+    domains = CDomainAligner((Organism.HOMO_SAPIENS,)).align(VH + G1["CH1"] + HINGE + G1["CH2"] + G1["CH3-CHS"])
+    for domain, record in zip(domains, (G1["CH1"], G1["CH2"], G1["CH3-CHS"])):
+        assert domain.alignment.q_end - domain.alignment.q_start == len(record)
+        assert domain.alignment.seq_identity == 1.0
+
+
+def test_identical_genes_are_listed_in_names():
+    domain = CDomainAligner((Organism.HOMO_SAPIENS,)).align(VH + G1["CH1"])[0]
+    assert domain.alignment.target_id == "IGHG1*01:CH1"
+    assert "IGHG1*01" in domain.names and "IGHG1*02" in domain.names
+
+
+@pytest.mark.parametrize("c_domain_aligner", list(CDomainAlignerType))
+def test_entries_of_v_and_c_domains_cover_the_query(c_domain_aligner: CDomainAlignerType):
+    riot = get_or_create_multidomain_riot_aa(c_domain_aligner=c_domain_aligner)
+    query = VH + G1["CH1"] + HINGE + G1["CH2"] + G1["CH3-CHS"]
+    entries = riot.run_on_sequence("x", query, Scheme.IMGT, c_scheme=CScheme.IMGT)
+
+    assert [e.domain_type for e in entries] == ["V", "C", "C", "C"]
+    assert entries[0].v_call and not entries[0].c_call  # V domains carry no C alignment in this mode
+    assert entries[1].c_call.startswith("IGHG1*01") and "," in entries[1].c_call
+    assert entries[0].segment_start == 1 and entries[-1].segment_end == len(query)
+    for left, right in zip(entries, entries[1:]):
+        assert right.segment_start == left.segment_end + 1
+    assert "".join(e.sequence_aa for e in entries) == query
+    assert all(e.c_scheme_residue_mapping for e in entries[1:])
+
+
+def test_default_multidomain_is_unchanged():
+    # without c_domain_aligner V domains carry the whole C gene alignment and there are no C domain entries
+    riot = get_or_create_multidomain_riot_aa()
+    entries = riot.run_on_sequence("x", VH + G1["CH1"] + HINGE + G1["CH2"] + G1["CH3-CHS"], Scheme.IMGT)
+    assert len(entries) == 1 and entries[0].domain_type is None and entries[0].c_call == "IGHG1"
+
+
+@pytest.mark.parametrize("gene", ["IGHG1", "IGHG2", "IGHG3", "IGHG4", "IGKC", "IGLC1", "IGLC2", "IGLC3"])
+def test_domain_numbering_equals_whole_gene_numbering(gene: str):
+    """Numbering every domain separately gives the numbering of the whole constant region (hinge and edge residues aside)."""
+    locus = "igh" if gene.startswith("IGH") else gene[:3].lower()
+    germline = {
+        r.description.split("\t")[0]: r.seq
+        for r in parse_fasta(GENE_DB_DIR / "gene_db" / "aa_genes_deduplicated" / "c_genes" / "human" / f"{locus}.fasta")
+    }[gene]
+    v_domain = {"igh": VH, "igk": VK, "igl": VL}[locus]
+    query = v_domain + germline
+
+    whole = (
+        get_or_create_riot_aa().run_on_sequence("x", query, Scheme.IMGT, c_scheme=CScheme.IMGT).c_scheme_residue_mapping
+    )
+    numberer = CDomainNumberer(SchemeAligner())
+    by_domain: dict[str, str] = {}
+    for domain in CDomainAligner((Organism.HOMO_SAPIENS,)).align(query):
+        a = domain.alignment
+        numbered = numberer.number(query[a.q_start : a.q_end], a.species, a.locus, domain.label)
+        assert numbered
+        by_domain.update(numbered[0])
+
+    whole_domains = {k: v for k, v in whole.items() if k.split("_")[0] in {"CH1", "CH2", "CH3", "CL"}}
+    differences = {k for k in whole_domains.keys() | by_domain.keys() if whole_domains.get(k) != by_domain.get(k)}
+    assert len(differences) <= 3, sorted(differences)
+
+
+def _therapeutics() -> list[tuple[str, str, str]]:
+    with THERAPEUTICS.open(encoding="utf-8") as handle:
+        return [
+            (r["therapeutic"], r["molecule_name"], r["molecule_sequence"].strip().upper())
+            for r in csv.DictReader(handle)
+            if r["molecule_sequence"].strip()
+        ]
+
+
+def _check_partition(entries, query: str) -> None:
+    """Segments of V and C entries follow each other without gaps (V and C may overlap by a few residues at J/C)."""
+    position = 0
+    for entry in entries:
+        if entry.domain_type is None:
+            continue
+        assert -3 <= position - (entry.segment_start - 1) <= 3 or position == 0, (position, entry.segment_start)
+        assert entry.sequence_aa == query[entry.segment_start - 1 : entry.segment_end]
+        position = entry.segment_end
+    if entries and entries[0].domain_type:
+        assert position == len(query)
+
+
+@needs_therapeutics
+@pytest.mark.parametrize("c_domain_aligner", list(CDomainAlignerType))
+def test_all_therapeutics_segments_and_agreement_with_whole_gene_c_call(c_domain_aligner: CDomainAlignerType):
+    """
+    All therapeutics: entries partition the query, and the C domain gene of the first C domain agrees with the whole
+    gene C call of the single domain flow where that one exists. The single domain call is no oracle (it aligns the
+    first C domain only, CrossMab chains differ on purpose), so a few percent of differences are allowed.
+    """
+    riot = get_or_create_multidomain_riot_aa(c_domain_aligner=c_domain_aligner)
+    single = get_or_create_riot_aa()
+    compared = agree = 0
+    for _, _, query in _therapeutics():
+        entries = riot.run_on_sequence("x", query, Scheme.IMGT, c_scheme=CScheme.IMGT)
+        _check_partition(entries, query)
+        whole_call = single.run_on_sequence("x", query, Scheme.IMGT).c_call
+        domains = [e for e in entries if e.domain_type == "C"]
+        if whole_call:
+            assert domains, f"no C domain found, single domain flow found {whole_call}"
+            compared += 1
+            agree += any(name.split("*")[0] == whole_call for name in domains[0].c_call.split(","))
+    assert agree / compared > 0.99
+
+
+# Non-standard architectures of therapeutics (CrossMab, domain duplications and deletions, Fc fusions, C domains after
+# other domains): (therapeutic, molecule) -> C domains found, hand checked against the sequences.
+NON_STANDARD = {
+    ("faricimab", "heavy chain anti-ANGPT2"): ["C-REGION", "CH2", "CH3-CHS"],  # CrossMab: CL instead of CH1
+    ("vanucizumab", "anti- ANGPT2 Heavy chain"): ["C-REGION", "CH2", "CH3-CHS"],
+    ("alnuctamab", "Heavy chain anti-TNFRSF17 and anti-CD3"): ["CH1", "CH1", "CH2", "CH3-CHS"],
+    ("bexatamig", "H-gamma1 (anti-IL3RA) -VH-G1CH1h (anti-NCR1) (H)"): ["CH1", "CH2", "CH3-CHS", "CH1"],
+    ("andecaliximab", "anti-MMP9 heavy chain 1"): ["CH1", "CH2", "CH3-CHS"],  # CH2 truncated
+    ("abituzumab", "anti-ITGAV heavy chain 1"): ["CH1", "CH2", "CH2", "CH3-CHS"],  # duplicated CH2 stretch
+    ("radretumab", "scFv-CH chain"): ["CH4-CHS"],
+    ("crefmirlimab", "scFv"): ["CH3-CHS"],
+}
+
+
+@needs_therapeutics
+def test_non_standard_architectures(riot_iterative: MultidomainRiotNumberingAA):
+    found = {}
+    for therapeutic, molecule, query in _therapeutics():
+        if (therapeutic, molecule) in NON_STANDARD or any(
+            therapeutic.startswith(key[0]) and key[1] == molecule for key in NON_STANDARD
+        ):
+            entries = riot_iterative.run_on_sequence("x", query, Scheme.IMGT, c_scheme=CScheme.IMGT)
+            found[(therapeutic, molecule)] = c_labels(entries)
+    missing = [key for key in NON_STANDARD if not any(k[1] == key[1] and k[0].startswith(key[0]) for k in found)]
+    assert not missing, missing
+    for key, expected in NON_STANDARD.items():
+        actual = next(labels for k, labels in found.items() if k[1] == key[1] and k[0].startswith(key[0]))
+        assert actual == expected, key
+
+
+@needs_therapeutics
+def test_non_standard_therapeutics_by_aligner_and_numbering(
+    riot_iterative: MultidomainRiotNumberingAA, riot_segment: MultidomainRiotNumberingAA
+):
+    """
+    All molecules whose domains are not the standard V+CL, V+CH1+CH2+CH3 or V only: both aligners give valid entries and
+    agree on the C domain list in most cases; C domains of human molecules are IMGT numbered.
+    """
+    standard = [["C-REGION"], ["CH1", "CH2", "CH3-CHS"], []]
+    selected = agree = 0
+    for _, _, query in _therapeutics():
+        iterative = riot_iterative.run_on_sequence("x", query, Scheme.IMGT, c_scheme=CScheme.IMGT)
+        labels = c_labels(iterative)
+        if labels in standard:
+            continue
+        selected += 1
+        _check_partition(iterative, query)
+        segment = riot_segment.run_on_sequence("x", query, Scheme.IMGT, c_scheme=CScheme.IMGT)
+        _check_partition(segment, query)
+        agree += labels == c_labels(segment)
+        for entry in iterative:
+            if entry.domain_type == "C" and entry.locus_species == "human":
+                assert entry.c_scheme_residue_mapping, (entry.c_domain, entry.c_call)
+    assert selected > 50
+    assert agree / selected > 0.9

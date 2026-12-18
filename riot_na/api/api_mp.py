@@ -26,6 +26,7 @@ from riot_na.config import GENE_DB_DIR
 from riot_na.data.model import (
     AirrRearrangementEntryAA,
     AirrRearrangementEntryNT,
+    CDomainAlignerType,
     CScheme,
     InputType,
     Organism,
@@ -143,6 +144,7 @@ class _MultidomainWorkerAA:
         c_genes_organism: Optional[Organism] = None,
         params: AlignerParams = DEFAULT_ALIGNER_PARAMS,
         scheme_numbering_engine: SchemeNumberingEngine = SchemeNumberingEngine.SSW,
+        c_domain_aligner: Optional[CDomainAlignerType] = None,
     ) -> None:
         self.numbering = create_multidomain_riot_aa(
             allowed_species=allowed_species,
@@ -150,6 +152,7 @@ class _MultidomainWorkerAA:
             c_genes_organism=c_genes_organism,
             params=params,
             scheme_numbering_engine=scheme_numbering_engine,
+            c_domain_aligner=c_domain_aligner,
         )
         self.scheme = scheme
         self.extend_alignment = extend_alignment
@@ -190,6 +193,7 @@ def _worker_initializer(  # pylint: disable=too-many-arguments
     c_genes_organism: Optional[Organism] = None,
     params: AlignerParams = DEFAULT_ALIGNER_PARAMS,
     scheme_numbering_engine: SchemeNumberingEngine = SchemeNumberingEngine.SSW,
+    c_domain_aligner: Optional[CDomainAlignerType] = None,
 ):
     global worker  # pylint: disable=global-statement,global-variable-undefined
     # warned about once, in the parent process
@@ -223,6 +227,7 @@ def _worker_initializer(  # pylint: disable=too-many-arguments
                     c_genes_organism,
                     params,
                     scheme_numbering_engine,
+                    c_domain_aligner,
                 )
 
 
@@ -248,6 +253,7 @@ def run_on_file_mp(  # pylint: disable=too-many-arguments
     c_genes_organism: Optional[Organism] = None,
     params: AlignerParams = DEFAULT_ALIGNER_PARAMS,
     scheme_numbering_engine: SchemeNumberingEngine = SchemeNumberingEngine.SSW,
+    c_domain_aligner: Optional[CDomainAlignerType] = None,
 ):
     if input_format != "fasta":
         raise ValueError(f"Unsupported input format: {input_format!r}; only 'fasta' is supported")
@@ -281,6 +287,7 @@ def run_on_file_mp(  # pylint: disable=too-many-arguments
             c_genes_organism,
             params,
             SchemeNumberingEngine(scheme_numbering_engine),
+            CDomainAlignerType(c_domain_aligner) if c_domain_aligner else None,
         ),
     ) as pool:
         result_iter = tqdm(

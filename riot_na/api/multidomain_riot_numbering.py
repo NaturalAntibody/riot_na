@@ -9,6 +9,11 @@ from riot_na.alignment.aa_gene_alignments import (
     VJCAlignmentTranslatorAA,
     create_vjc_alignment_translator_aa,
 )
+from riot_na.alignment.c_domain_aligner import (
+    CDomainAligner,
+    CDomainSegmentAligner,
+    create_c_domain_aligner,
+)
 from riot_na.alignment.params import (
     DEFAULT_ALIGNER_PARAMS,
     AlignerParams,
@@ -22,9 +27,15 @@ from riot_na.alignment.segment_nt_gene_alignments import (
     SegmentVDJCAlignerNT,
     create_segment_vdjc_aligner_nt,
 )
+from riot_na.api.c_domain_entries import (
+    build_c_domain_entry,
+    c_domain_segments,
+    v_segment_end,
+)
 from riot_na.api.domain_numbering import number_domain_aa, number_domain_nt
 from riot_na.config import GENE_DB_DIR
 from riot_na.data.model import (
+    CDomainAlignerType,
     CScheme,
     Organism,
     Scheme,
@@ -32,6 +43,7 @@ from riot_na.data.model import (
     SegmentedAirrRearrangementEntryAA,
     SegmentedAirrRearrangementEntryNT,
 )
+from riot_na.schemes.c_domain_numbering import CDomainNumberer
 from riot_na.schemes.scheme_aligner_factory import create_scheme_aligner
 from riot_na.schemes.scheme_alignment import SchemeAligner
 
@@ -114,9 +126,18 @@ class MultidomainRiotNumberingNT:
 
 
 class MultidomainRiotNumberingAA:
-    def __init__(self, segment_vjc_aligner_aa: SegmentVJCAlignerAA, scheme_aligner: SchemeAligner):
+    def __init__(
+        self,
+        segment_vjc_aligner_aa: SegmentVJCAlignerAA,
+        scheme_aligner: SchemeAligner,
+        c_domain_aligner: Optional[CDomainAligner | CDomainSegmentAligner] = None,
+        c_domain_numberer: Optional[CDomainNumberer] = None,
+    ):
         self.segment_vjc_aligner_aa = segment_vjc_aligner_aa
         self.scheme_aligner = scheme_aligner
+        # set when the C domains are aligned one by one (CH1, CH2, ...), then the V domains have no C alignment
+        self.c_domain_aligner = c_domain_aligner
+        self.c_domain_numberer = c_domain_numberer
 
     def run_on_sequence(
         self,
@@ -154,6 +175,11 @@ class MultidomainRiotNumberingAA:
         query_sequence = query_sequence.upper()
 
         domains = self.segment_vjc_aligner_aa.produce_aa_alignments(query_sequence, extend_equal_score=extend_alignment)
+        c_domains = self.c_domain_aligner.align(query_sequence) if self.c_domain_aligner else []
+        if self.c_domain_aligner:
+            return self._number_v_and_c_domains(
+                header, query_sequence, domains, c_domains, scheme, extend_alignment, c_scheme
+            )
         if not domains:
             rearrangement = SegmentedAirrRearrangementEntryAA(
                 sequence_header=header,
@@ -185,6 +211,53 @@ class MultidomainRiotNumberingAA:
                 )
             )
         return results
+
+    def _number_v_and_c_domains(  # pylint: disable=too-many-arguments,too-many-locals
+        self,
+        header: str,
+        query_sequence: str,
+        domains: list,
+        c_domains: list,
+        scheme: Scheme,
+        extend_alignment: bool,
+        c_scheme: Optional[CScheme],
+    ) -> list[SegmentedAirrRearrangementEntryAA]:
+        """Entries of all V and all C domains of the query, sorted by position."""
+        entries: list[SegmentedAirrRearrangementEntryAA] = []
+        for domain in domains:
+            end = v_segment_end(domain, c_domains)
+            rearrangement = SegmentedAirrRearrangementEntryAA(
+                sequence_header=header,
+                sequence_aa=domain.query[domain.segment_start : end],
+                numbering_scheme=scheme.value,
+                query_sequence=domain.query,
+                segment_start=domain.segment_start + 1,
+                segment_end=end,
+                domain_type="V",
+            )
+            entries.append(
+                number_domain_aa(
+                    AirrBuilderAA(rearrangement), domain.alignments, self.scheme_aligner, scheme, extend_alignment, None
+                )
+            )
+
+        c_segments = c_domain_segments(c_domains, [d.segment_start for d in domains], len(query_sequence))
+        for c_domain, segment in zip(c_domains, c_segments):
+            entries.append(
+                build_c_domain_entry(
+                    header, query_sequence, c_domain, segment, scheme, c_scheme, self.c_domain_numberer
+                )
+            )
+
+        if not entries:
+            rearrangement = SegmentedAirrRearrangementEntryAA(
+                sequence_header=header,
+                sequence_aa=query_sequence,
+                numbering_scheme=scheme.value,
+                query_sequence=query_sequence,
+            )
+            return [AirrBuilderAA(rearrangement).build()]
+        return sorted(entries, key=lambda e: e.segment_start or 0)
 
 
 def create_multidomain_riot_nt(
@@ -233,6 +306,7 @@ def create_multidomain_riot_aa(
     c_genes_organism: Optional[Organism] = None,
     params: AlignerParams = DEFAULT_ALIGNER_PARAMS,
     scheme_numbering_engine: SchemeNumberingEngine = SchemeNumberingEngine.SSW,
+    c_domain_aligner: Optional[CDomainAlignerType] = None,
 ) -> MultidomainRiotNumberingAA:
     """
     Factory function for creating MultidomainRiotNumberingAA object, which numbers all domains of multiple domain
@@ -251,6 +325,9 @@ def create_multidomain_riot_aa(
     - scheme_numbering_engine : Algorithm placing the aligned query on the numbering scheme: "ssw" (default, local
     Smith-Waterman alignment to the scheme germline, mirrors the indels of the pairwise alignment) or "profile"
     (glocal alignment of the whole domain to a profile HMM of the scheme, see the README).
+    - c_domain_aligner : "iterative" or "segment": align every C domain (CH1, CH2, CH3, CL, ...) separately to the IMGT C
+    domain database, instead of one whole C gene per V domain. The result then has an entry for every V and every C
+    domain (domain_type "V" / "C"), see the README. Default None: whole C genes, as before.
 
     Returns:
     -----------
@@ -258,10 +335,21 @@ def create_multidomain_riot_aa(
     """
     warn_c_genes_organism(c_genes_organism, params)
     segment_vjc_aligner_aa = create_segment_vjc_aligner_aa(
-        allowed_species=allowed_species, db_dir=db_dir, c_genes_organism=c_genes_organism, params=params
+        allowed_species=allowed_species,
+        db_dir=db_dir,
+        c_genes_organism=c_genes_organism,
+        params=params,
+        align_c=c_domain_aligner is None,
     )
     scheme_aligner = create_scheme_aligner(scheme_numbering_engine, allowed_species=allowed_species, db_dir=db_dir)
-    return MultidomainRiotNumberingAA(segment_vjc_aligner_aa, scheme_aligner)
+    if c_domain_aligner is None:
+        return MultidomainRiotNumberingAA(segment_vjc_aligner_aa, scheme_aligner)
+    domain_aligner = create_c_domain_aligner(
+        CDomainAlignerType(c_domain_aligner), allowed_species, db_dir, c_genes_organism, params
+    )
+    return MultidomainRiotNumberingAA(
+        segment_vjc_aligner_aa, scheme_aligner, domain_aligner, CDomainNumberer(scheme_aligner, db_dir, params)
+    )
 
 
 @cached({})
@@ -288,6 +376,7 @@ def get_or_create_multidomain_riot_aa(
     c_genes_organism: Optional[Organism] = None,
     params: AlignerParams = DEFAULT_ALIGNER_PARAMS,
     scheme_numbering_engine: SchemeNumberingEngine = SchemeNumberingEngine.SSW,
+    c_domain_aligner: Optional[CDomainAlignerType] = None,
 ) -> MultidomainRiotNumberingAA:
     return create_multidomain_riot_aa(
         allowed_species=allowed_species,
@@ -295,4 +384,5 @@ def get_or_create_multidomain_riot_aa(
         c_genes_organism=c_genes_organism,
         params=params,
         scheme_numbering_engine=scheme_numbering_engine,
+        c_domain_aligner=c_domain_aligner,
     )

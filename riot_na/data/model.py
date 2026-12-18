@@ -105,6 +105,19 @@ class Scheme(str, Enum):
 
 
 @unique
+class CDomainAlignerType(str, Enum):
+    """
+    How the C domains (CH1, CH2, CH3, CL, ...) of a multiple domain query are found.
+
+    ITERATIVE: best C domain hit of the query, masked, repeated on the left and right remainders.
+    SEGMENT: the segment prefiltering splits the query into candidate domain segments, each is aligned separately.
+    """
+
+    ITERATIVE = "iterative"
+    SEGMENT = "segment"
+
+
+@unique
 class SchemeNumberingEngine(str, Enum):
     """
     Algorithm that places the germline-aligned query on the numbering scheme.
@@ -404,6 +417,10 @@ class SegmentedAirrRearrangementEntryAA(AirrRearrangementEntryAA):
     query_sequence: Optional[str] = None
     segment_start: Optional[int] = None
     segment_end: Optional[int] = None
+    # set when C domains are aligned separately (c_domain_aligner): "V" for a variable domain, "C" for a constant domain
+    domain_type: Optional[str] = None
+    # IMGT label of the aligned C domain target, e.g. CH2 or CH3-CHS (C domain entries only)
+    c_domain: Optional[str] = None
 
 
 @dataclass

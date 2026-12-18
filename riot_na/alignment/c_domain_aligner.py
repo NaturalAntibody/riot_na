@@ -13,7 +13,14 @@ from riot_na.alignment.gene_aligner import GeneAlignerAA
 from riot_na.alignment.params import DEFAULT_ALIGNER_PARAMS, AlignerParams
 from riot_na.alignment.segment_gene_aligner import SegmentGeneAlignerAA
 from riot_na.config import GENE_DB_DIR
-from riot_na.data.model import AlignmentEntryAA, GeneAA, Locus, Organism
+from riot_na.data.model import (
+    DEFAULT_SPECIES,
+    AlignmentEntryAA,
+    CDomainAlignerType,
+    GeneAA,
+    Locus,
+    Organism,
+)
 
 IMGT_DB_DIRNAME = "imgt_db"
 C_DOMAINS_FILENAME = "c_domains.tsv"
@@ -119,3 +126,20 @@ class CDomainSegmentAligner:
             if all(a.q_end <= c.alignment.q_start or a.q_start >= c.alignment.q_end for c in chosen):
                 chosen.append(hit)
         return sorted(chosen, key=lambda d: d.alignment.q_start)
+
+
+def create_c_domain_aligner(
+    aligner_type: CDomainAlignerType,
+    allowed_species: Optional[tuple[Organism, ...]] = None,
+    db_dir: Path = GENE_DB_DIR,
+    c_genes_organism: Optional[Organism] = None,
+    params: AlignerParams = DEFAULT_ALIGNER_PARAMS,
+) -> CDomainAligner | CDomainSegmentAligner:
+    """
+    C domain aligner of the requested type over the C domains of the allowed species (all species by default), or of
+    c_genes_organism only.
+    """
+    species = (c_genes_organism,) if c_genes_organism else (allowed_species or DEFAULT_SPECIES)
+    if aligner_type == CDomainAlignerType.SEGMENT:
+        return CDomainSegmentAligner(species, db_dir, params)
+    return CDomainAligner(species, db_dir, params)

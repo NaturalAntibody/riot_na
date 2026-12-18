@@ -18,6 +18,7 @@ from riot_na.data.model import (
     AirrRearrangementEntry_co,
     AirrRearrangementEntryAA,
     AirrRearrangementEntryNT,
+    CDomainAlignerType,
     CScheme,
     InputType,
     Organism,
@@ -137,6 +138,16 @@ def _write_or_print(
     help=("Return all domains of multiple domain proteins."),
 )
 @click.option(
+    "--c-domain-aligner",
+    type=EnumChoice(CDomainAlignerType),
+    default=None,
+    help=(
+        "Align every C domain (CH1, CH2, CH3, CL, ...) separately to the IMGT C domain database and return an entry "
+        "for every V and C domain: iterative (best domain, mask, repeat) or segment (segment prefiltering). "
+        "Requires --multiple-domains, amino acid input only. IMGT numbering of human C domains with --c-scheme imgt."
+    ),
+)
+@click.option(
     "--v-gene",
     type=str,
     default=None,
@@ -167,6 +178,7 @@ def run_riot(  # pylint: disable=too-many-arguments
     ncpu: int,
     extend_alignment: bool,
     multiple_domains: bool,
+    c_domain_aligner: Optional[CDomainAlignerType],
     v_gene: Optional[str],
     j_gene: Optional[str],
 ):
@@ -177,6 +189,12 @@ def run_riot(  # pylint: disable=too-many-arguments
             raise click.UsageError("--v-gene and --j-gene are supported only for amino acid sequences.")
         if multiple_domains:
             raise click.UsageError("--v-gene and --j-gene cannot be used with --multiple-domains.")
+
+    if c_domain_aligner:
+        if not multiple_domains:
+            raise click.UsageError("--c-domain-aligner requires --multiple-domains.")
+        if input_type != InputType.AA:
+            raise click.UsageError("--c-domain-aligner is supported only for amino acid sequences.")
 
     species_list = (species,) if species else None
     if input_file and input_file.exists():
@@ -198,6 +216,7 @@ def run_riot(  # pylint: disable=too-many-arguments
             c_scheme=c_scheme,
             c_genes_organism=c_genes_species,
             scheme_numbering_engine=scheme_numbering_engine,
+            c_domain_aligner=c_domain_aligner,
         )
         end = time.perf_counter()
         elapsed_time = end - start
@@ -242,6 +261,7 @@ def run_riot(  # pylint: disable=too-many-arguments
                     db_dir=GENE_DB_DIR,
                     c_genes_organism=c_genes_species,
                     scheme_numbering_engine=scheme_numbering_engine,
+                    c_domain_aligner=c_domain_aligner,
                 ).run_on_sequence(
                     header="-",
                     query_sequence=sequence,

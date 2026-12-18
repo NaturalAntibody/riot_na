@@ -29,14 +29,32 @@ Today: `align_jc_aa` aligns the remainder after J once, so `AlignmentsAA.c` hold
 2. [x] `GeneAA.names` field (default empty); check hashability for `cachetools.cached`.
 3. [x] (prototype `riot_na/alignment/c_domain_aligner.py`, `c_domain_aa` params = copy of `c_aa`) Domain aligner A: iterative prefilter -> SSW -> best passing hit -> mask -> repeat on left/right remainders.
 4. [~] (prototype `CDomainSegmentAligner`; clips 1-2 residues at ends) Domain aligner B: reuse `MultiSpeciesSegmentPrefiltering` / `SegmentGeneAlignerAA`; check `min_segment_length`/`min_coverage` on ~100 aa domains.
-5. [ ] `c_domain_aa` entry in `AlignerParams`; recalibrate thresholds (`python -m scripts.thresholds`).
-6. [ ] Result model: keep `AlignmentsAA.c`; add `c_domains` (label, names, query span, alignment). AIRR columns for the domain list (design to confirm).
-7. [ ] IMGT C numbering per domain from the target's own gapped record (M = residue, D = gap column). EU/Kabat stay on existing mapping path.
+5. [~] (params added, thresholds copied from c_aa; recalibration in TODO) `c_domain_aa` entry in `AlignerParams`; recalibrate thresholds (`python -m scripts.thresholds`).
+6. [x] Result model: keep `AlignmentsAA.c`; add `c_domains` (label, names, query span, alignment). AIRR columns for the domain list (design to confirm).
+7. [~] (SSW reference-domain numbering done and checked; HMM way open) IMGT C numbering per domain from the target's own gapped record (M = residue, D = gap column). EU/Kabat stay on existing mapping path.
 8. [x] (see implementation.md §7; A preferred) Compare A vs B vs current on: therapeutics (Fc fusions, CrossMab, VL-CH1), full heavy/light chains, baseline sets. Pick the winner.
 9. [ ] NT flow using `imgt_db/*/nt`.
-10. [ ] Tests, speed check (current ~3.5 ms/AA sequence), packaging (`riot_na/databases` ships in the wheel).
+10. [~] (tests and README done; speed check and packaging open) Tests, speed check (current ~3.5 ms/AA sequence), packaging (`riot_na/databases` ships in the wheel).
+
+## Decisions, round 2 (user, 2026-12-18)
+
+- Thresholds: leave as is for now (copied from `c_aa`); recalibration is in the TODO.
+- Result model = what the per-domain output looks like. Proposal implemented: `MultidomainRiotNumberingAA` returns a list of
+  `SegmentedAirrRearrangementEntryAA`; in C-domain mode V domains and every C domain are entries of that list
+  (new fields `domain_type` "V"/"C" and `c_domain` label); C entries carry `c_call` (names joined with `,`) and the
+  `c_*` alignment fields, V entries carry no C fields; segments partition the query.
+- Numbering must work for both engines (SSW and HMM), implemented per domain.
+- API and CLI switch: choose `iterative` or `segment` C domain aligner (multidomain mode); README updated.
+- Nucleotide flow: TODO.
+- Tests on therapeutics: set 1 all therapeutics, set 2 non-standard architectures only (CrossMab, VL-CH1, Fc fusions, ...).
 
 ## TODO (deferred)
+
+- HMM (profile engine) numbering of C domains: profile HMM per C domain built from IMGT-numbered domains, so divergent isotypes (IGHM, IGHA, IGHE, mouse, alpaca) are numbered completely.
+
+- Recalibrate `c_domain_aa` / `segment_c_domain_aa` thresholds (`python -m scripts.thresholds`) for the domain database.
+- Nucleotide flow (`imgt_db/*/nt`).
+- EU and Kabat numbering of single C domains (only IMGT is derived per domain for now).
 
 - Hinge (`H`, `H1`-`H4`), `CHS`, `M`, `M1`, `M2` as alignment targets. Too short for k=3 prefiltering
   (hinge ~15 aa, CHS 2-20); needs a different approach (anchored to neighbouring domains, or direct SSW).

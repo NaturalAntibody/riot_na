@@ -61,11 +61,13 @@ def create_segment_vjc_aligner_aa(
     db_dir: Path = GENE_DB_DIR,
     c_genes_organism: Optional[Organism] = None,
     params: AlignerParams = DEFAULT_ALIGNER_PARAMS,
+    align_c: bool = True,
 ) -> SegmentVJCAlignerAA:
+    """align_c: align a whole C gene to every domain (default); False when C domains are aligned separately."""
     allowed_species = allowed_species or DEFAULT_SPECIES
     genes_dir = aa_genes_dir(db_dir)
 
     v_aligner = create_aa_v_gene_aligner(allowed_species=allowed_species, aa_genes_dir=genes_dir, params=params)
     j_aligners, c_aligners = create_jc_aligners_aa(allowed_species, genes_dir, c_genes_organism, params)
 
-    return SegmentVJCAlignerAA(v_aligner, j_aligners, c_aligners)
+    return SegmentVJCAlignerAA(v_aligner, j_aligners, c_aligners if align_c else None)

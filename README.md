@@ -120,6 +120,15 @@ Options:
                                   humanization analysis. Default is C
                                   germlines of the species of the variable
                                   region (none for mouse).
+  --c-domain-aligner [ITERATIVE|SEGMENT]
+                                  Align every C domain (CH1, CH2, CH3, CL,
+                                  ...) separately to the IMGT C domain
+                                  database and return an entry for every V and
+                                  C domain: iterative (best domain, mask,
+                                  repeat) or segment (segment prefiltering).
+                                  Requires --multiple-domains, amino acid
+                                  input only. IMGT numbering of human C
+                                  domains with --c-scheme imgt.
   --input-type [NT|AA]            What kind of sequences are provided on
                                   input. Default is nucleotide sequences.
   -p, --ncpu INTEGER              Number of parallel processes to use. Default
@@ -486,6 +495,42 @@ domains: list[SegmentedAirrRearrangementEntryAA] = riot_aa.run_on_sequence(
                 )
 [(domain.segment_start, domain.segment_end, domain.v_call) for domain in domains]
 ```
+
+### C domains aligned one by one (amino acids)
+By default a constant region is aligned as one whole C gene, so only the first C domain after the J gene is found.
+With `c_domain_aligner` (CLI: `--multiple-domains true --c-domain-aligner iterative|segment`, amino acid input) every C
+domain of the query (CH1, CH2, CH3, CH4, CL, also CH1 after Fc, a CL in place of CH1 in CrossMabs, Fc fusions without a
+variable domain, duplicated or truncated domains) is aligned to a database of single C domains
+(`riot_na/databases/imgt_db/<species>/c_domains.tsv`, built from IMGT, see below) and the result has an entry for every
+V domain and every C domain, sorted by position:
+
+- `domain_type` is `V` or `C`; V entries have no C alignment. `segment_start` / `segment_end` partition the query (a V and a
+  C segment can overlap by a residue or two where J and C are ambiguous). Residues between C domains (e.g. the hinge)
+  belong to the following C domain.
+- C entries have `c_domain` (IMGT label: `CH1`, `CH2`, `CH3`, `CH3-CHS`, `CH4-CHS`, `H-CH2`, `C-REGION` for light
+  chains), `c_call` and the `c_*` alignment fields of that domain. Genes with an identical domain sequence share a
+  target, `c_call` lists all of them separated by `,` (e.g. `IGHG1*01,IGHG1*02,...` for an identical CH1).
+  Domains of all species are searched (`allowed_species`, or `c_genes_organism` to force one), so mouse and alpaca
+  constant regions are found as well.
+- With `c_scheme=CScheme.IMGT` human C domains are IMGT numbered one by one (`CH2_1`, ...). The domain is aligned to the
+  matching domain of the reference gene (IGHG1, IGKC, IGLC1) and placed with the whole gene scheme mapping, so the result
+  equals the numbering of the whole constant region (hinge residues before CH2 and the last residue of a domain can differ).
+  `eu` and `kabat` are not derived per domain, domains are then not numbered. The `scheme_numbering_engine` applies
+  to the V domains; C domains are placed by the SSW reference alignment with either engine.
+- `iterative` finds the best domain, masks it and repeats on the remainders; `segment` uses the segment prefiltering to
+  split the query first. On the therapeutic antibodies the two agree on over 99% of molecules; `iterative` is more
+  sensitive for truncated domains and aligns domains to their exact ends (`segment` clips one or two residues).
+
+```python
+from riot_na import create_multidomain_riot_aa, CDomainAlignerType, CScheme, Scheme
+
+riot_aa = create_multidomain_riot_aa(c_domain_aligner=CDomainAlignerType.ITERATIVE)
+entries = riot_aa.run_on_sequence("crossmab", query_sequence, Scheme.IMGT, c_scheme=CScheme.IMGT)
+[(e.domain_type, e.segment_start, e.segment_end, e.v_call or e.c_domain) for e in entries]
+```
+
+Thresholds of the C domain aligners (`c_domain_aa`, `segment_c_domain_aa` in `AlignerParams`) are the `c_aa` settings and
+are not recalibrated for the domain database yet. The nucleotide flow is not supported.
 
 ### Migrating from 5.x
 

@@ -109,3 +109,33 @@ region after J.
 Preliminary conclusion: A is the better variant (more sensitive on truncated domains, exact ends, same labels
 elsewhere); B is about 40% faster but needs boundary extension. Keep B only if speed matters after integration.
 Open point: thresholds (copied from `c_aa`) still need recalibration with the smaller database.
+
+## 8. API, CLI and numbering (2026-12-18)
+
+- `CDomainAlignerType` (`iterative` | `segment`) in `riot_na/data/model.py`. `create_multidomain_riot_aa` /
+  `get_or_create_multidomain_riot_aa` take `c_domain_aligner`; `run_on_file_mp` and the CLI (`--c-domain-aligner`,
+  requires `--multiple-domains true` and AA input) pass it on. Default `None` keeps the whole gene C alignment.
+- In this mode `create_segment_vjc_aligner_aa(..., align_c=False)` leaves V domains without C; C domains come from
+  `CDomainAligner` / `CDomainSegmentAligner` (`create_c_domain_aligner`) run on the whole query.
+- Result model: `MultidomainRiotNumberingAA.run_on_sequence` returns V and C entries sorted by position
+  (`SegmentedAirrRearrangementEntryAA` + new fields `domain_type`, `c_domain`). `riot_na/api/c_domain_entries.py`:
+  - `v_segment_end`: a V segment ends at the first C domain starting inside it, but not before the J alignment ends
+    (a C domain may overlap J by a residue or two, then V and C segments overlap by that much);
+  - `c_domain_segments`: C segments partition the rest of the query (residues between domains, e.g. hinge, belong to the
+    following domain; the last domain of a run ends at the next V segment; a leading C domain starts at residue 1);
+  - `build_c_domain_entry`: `c_call` = names joined with `,`, `c_*` alignment fields relative to the entry sequence.
+- IMGT numbering per domain (`riot_na/schemes/c_domain_numbering.py`, `CDomainNumberer`, human only): the domain is
+  aligned (SSW, `c_domain_aa` scoring) to the domain slice of the reference gene (IGHG1: CH1, H-CH2, CH2, CH3; IGKC;
+  IGLC1; CH3-CHS/CH4/CH4-CHS use the CH3 slice), placed with the whole gene IMGT mapping via `c_scheme_alignment`
+  and `produce_c_numbering`. Check: for IGHG1-4, IGKC, IGLC1-3 the per-domain numbering equals the whole gene numbering
+  except IGHG2 hinge insertions (CH2_1.3-1.5) and IGHG4 CH3_125. Domains of other isotypes (IGHM, IGHA, ...) are
+  aligned to the IGHG1 domain, so only the aligned part is numbered (e.g. IGHM CH2: 36 of 112 residues). EU and Kabat
+  are not derived per domain. Both numbering engines use this SSW based C numbering (the profile engine inherits it).
+- NOT done: a profile HMM of the C domains for the `profile` engine (would number divergent isotypes completely);
+  the nucleotide flow.
+- Tests: `tests/test_c_domains.py` (32 tests): synthetic architectures with both aligners, partition of segments,
+  per-domain = whole gene numbering, default behaviour unchanged, therapeutics set 1 (all, partition + 99% agreement of
+  the first C domain gene with the single domain c_call) and set 2 (non-standard architectures: 8 hand checked
+  molecules, plus all molecules outside V+CL / V+CH1+CH2+CH3 with both aligners). Therapeutics tests are skipped when
+  `data/therapeutics.csv` is missing. The rest of the suite (7488 tests) passes.
+- On all 2256 therapeutics: 34 domain patterns; segments partition the query for every molecule (iterative and segment).
