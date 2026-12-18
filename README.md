@@ -517,10 +517,10 @@ entry for every V domain and every C domain, sorted by position:
 - With `c_scheme` (`eu`, `kabat`, `imgt`) human C domains are numbered one by one (IMGT: `CH2_1`, ...). The domain is aligned
   to the matching domain of the reference gene (IGHG1, IGKC, IGLC1) and placed with the whole gene scheme mapping, so
   the result equals the numbering of the whole constant region (the hinge, which is not a domain here, is not numbered;
-  a few hinge-adjacent insertions and the last residue of a domain can differ). The alignment to the reference uses
-  default gap penalties: domains of other isotypes (IGHM, IGHD, IGHE, IGHA) are only 20-40% identical to IGHG1, and the high
-  gap extension used to find domains breaks their alignment into a short core (IGHM CH2: 36 of 112 residues numbered,
-  94 with default gaps; terminal residues that do not align to the reference stay unnumbered). The `scheme_numbering_engine`
+  a few hinge-adjacent insertions and the last residue of a domain can differ). Domains of other isotypes (IGHM, IGHD,
+  IGHE, IGHA) are only 20-40% identical to IGHG1, so a high gap extension penalty would break their alignment into a short
+  core (IGHM CH2: 36 of 112 residues numbered, 94 with the default penalties); terminal residues that do not align to the
+  reference stay unnumbered. The `scheme_numbering_engine`
   applies to the V domains; C domains are placed by the SSW reference alignment with either engine.
 
 **Why `iterative` is the default.** It finds the best C domain in the query, masks it and repeats on what is left on both
@@ -538,8 +538,10 @@ entries = riot_aa.run_on_sequence("crossmab", query_sequence, Scheme.IMGT, c_sch
 [(e.domain_type, e.segment_start, e.segment_end, e.v_call or e.c_domain) for e in entries]
 ```
 
-Thresholds of the C domain aligners (`c_domain_aa`, `segment_c_domain_aa` in `AlignerParams`) are the `c_aa` settings and
-are not recalibrated for the domain database yet. The nucleotide flow is not supported (it keeps whole C genes).
+Settings of the C domain aligners are `c_domain_aa` and `segment_c_domain_aa` in `AlignerParams`. Their thresholds are the
+`c_aa` ones and are not recalibrated for the domain database yet; unlike `c_aa` they use the default gap penalties (the high gap
+extension of `c_aa` keeps the alignment of a whole C gene from bridging linkers between domains, which is not needed when domains
+are aligned separately: the domains found are identical on all therapeutics and on synthetic linker and insertion cases). The nucleotide flow is not supported (it keeps whole C genes).
 
 ### Migrating from 5.x
 

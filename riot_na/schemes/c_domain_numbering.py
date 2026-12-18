@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Optional
 
 from riot_na.alignment.gene_aligner import GeneAlignerAA
-from riot_na.alignment.params import DEFAULT_ALIGNER_PARAMS, AASSWParams, AlignerParams
+from riot_na.alignment.params import DEFAULT_ALIGNER_PARAMS, AlignerParams
 from riot_na.common.fasta import parse_fasta
 from riot_na.config import GENE_DB_DIR
 from riot_na.data.model import (
@@ -34,11 +34,6 @@ from riot_na.schemes.scheme_alignment import (
     produce_c_numbering,
 )
 
-# Smith-Waterman scoring of the alignment to the reference domain. Default gap penalties, not the high gap extension of
-# C domain detection (which keeps linkers from being bridged): the domain is already delimited, and the domains of other
-# isotypes (IGHM, IGHD, IGHE, IGHA) are only 20-40% identical to the IGHG1 / IGKC reference, so a high gap extension
-# breaks the alignment into a short core (IGHM CH2: 36 of 112 residues numbered, 94 with default gaps).
-REFERENCE_ALIGNMENT_PARAMS = AASSWParams()
 REFERENCE_GENES = {Locus.IGH: "IGHG1", Locus.IGK: "IGKC", Locus.IGL: "IGLC1"}
 # IMGT labels of heavy chain domains by the reference domain they are numbered on
 HEAVY_REFERENCE_DOMAIN = {
@@ -121,7 +116,7 @@ class CDomainNumberer:
                 distance_threshold=gene_params.prefiltering.distance_threshold,
                 top_n=gene_params.prefiltering.top_n,
                 modulo_n=gene_params.prefiltering.modulo_n,
-                ssw_params=REFERENCE_ALIGNMENT_PARAMS,
+                ssw_params=gene_params.aligner,
             )
 
     def number(

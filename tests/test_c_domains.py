@@ -80,6 +80,9 @@ def test_c_domain_database_has_unique_targets():
         (VH + KC + HINGE + G1["CH2"] + G1["CH3-CHS"], ["C-REGION", "CH2", "CH3-CHS"]),  # CrossMab, CL instead of CH1
         (VH + G1["CH1"] + LINKER + G1["CH1"] + HINGE + G1["CH2"] + G1["CH3-CHS"], ["CH1", "CH1", "CH2", "CH3-CHS"]),
         (VH + LINKER + VK, []),
+        # linkers between and insertions inside domains do not bridge or merge domains (default gap penalties)
+        (HINGE + G1["CH2"] + G1["CH3-CHS"] + LINKER + HINGE + G1["CH2"] + G1["CH3-CHS"], ["CH2", "CH3-CHS"] * 2),
+        (G1["CH2"] + G1["CH3-CHS"] + G1["CH2"] + G1["CH3-CHS"], ["CH2", "CH3-CHS"] * 2),
     ],
 )
 def test_c_domains_in_synthetic_architectures(aligner_class, query: str, labels: list[str]):
@@ -89,6 +92,14 @@ def test_c_domains_in_synthetic_architectures(aligner_class, query: str, labels:
     # domains do not overlap and are sorted
     for left, right in zip(domains, domains[1:]):
         assert left.alignment.q_end <= right.alignment.q_start
+
+
+def test_iterative_finds_domain_with_inserted_residues():
+    # a 20 residue insertion inside CH3; the segment aligner finds only a fragment of it (or none)
+    query = G1["CH2"] + G1["CH3-CHS"][:50] + "ASDFGHJKLQWERTYUIOPA" + G1["CH3-CHS"][50:]
+    domains = CDomainAligner((Organism.HOMO_SAPIENS,)).align(query)
+    assert [d.label for d in domains] == ["CH2", "CH3-CHS"]
+    assert domains[1].alignment.q_end - domains[1].alignment.q_start >= len(G1["CH3-CHS"])
 
 
 def test_iterative_domains_are_full_length():

@@ -157,3 +157,15 @@ Open point: thresholds (copied from `c_aa`) still need recalibration with the sm
 - EU and Kabat numbering now work per domain too (same reference alignment, `CDomainNumberer.number(..., c_scheme)`;
   EU is undefined for IGLC). Test: per-domain numbering equals whole-gene numbering for IGHG1-4, IGKC, IGLC1-3 in all
   three C schemes (at most 3 differing residues, hinge excluded).
+
+## 10. Gap extension of the C domain aligners reverted to the default (2026-12-18)
+
+- `c_domain_aa` and `segment_c_domain_aa` no longer set `gap_extend_penalty=5`; they use the default AASSWParams
+  (open 11, extend 1). The high extension of `c_aa` was introduced so that a local alignment of a whole C gene does not
+  bridge linkers between domains; with domains aligned separately (and masked in the iterative aligner) it is not needed.
+- Check on all 2256 therapeutics, both aligners, extend 5 vs 1: no difference in domain lists or coordinates.
+  Synthetic cases (the CH3 insertion is found by the iterative aligner only, the segment aligner finds a fragment (extend 5) or nothing (extend 1); Fc-(G4S)3-Fc, Fc-G4S-Fc, Fc-Fc direct, truncated CH3 in the middle, CH1-linker-CH1, long linker
+  before CH2, 20 residue insertion in CH3): identical results. (A CH2 with a 30 residue deletion leaves two pieces below
+  `min_internal_alignment_length` 50 and is not found with either setting.) Default scoring has precomputed Gumbel
+  parameters. The reference alignment of the numbering (`CDomainNumberer`) now simply uses the same aligner settings
+  (`REFERENCE_ALIGNMENT_PARAMS` removed). Tests for the synthetic cases added.
