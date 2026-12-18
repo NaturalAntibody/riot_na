@@ -69,3 +69,7 @@ Today: `align_jc_aa` aligns the remainder after J once, so `AlignmentsAA.c` hold
 - `|` is the id separator (3-part split in `multi_species_prefiltering.py`, `multi_species_segment_prefiltering.py`,
   `CSchemeMappingFacade`, `lookup_gene_id`), hence the separate `names` field.
 - The Rust extension is not built in this env; `poetry run maturin develop -r` is needed before running tests.
+
+- [ ] HMM leave-one-record-out evaluation against the IMGT gapped numbering (compare SSW on targets); recompute the accuracy tables with one aggregation.
+- [ ] Alpaca light chain C domains: no IMGT targets (no SSW IMGT numbering); check the HMM on them.
+- [ ] EU/Kabat for mouse and alpaca (only via human homolog, approximate); whole-gene legacy mode still human only.

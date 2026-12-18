@@ -21,7 +21,9 @@ each C domain, which also handles CrossMab and other non-standard therapeutic ar
 | Segments/entries | `riot_na/api/c_domain_entries.py`, `riot_na/api/multidomain_riot_numbering.py` |
 | Numbering per domain | `riot_na/schemes/c_domain_numbering.py` (`CDomainNumberer`) |
 | Profile HMMs for C domains | `riot_na/schemes/profile/c_domain_model.py`, rows in `imgt_db/c_domain_profile_rows.tsv` |
-| Tests | `tests/test_c_domains.py` (66 tests) |
+| IMGT gapped string decoder | `riot_na/schemes/imgt_gapped.py` |
+| IMGT scheme mappings of all domain targets (3 species) | `scheme_mappings/<species>/imgt/c_domain_scheme_mapping.csv`, built by `notebooks/data_processing/c_domain_scheme_mappings.py` |
+| Tests | `tests/test_c_domains.py` (80 tests) |
 
 ## 2. How to use
 
@@ -253,12 +255,36 @@ whole species is held out (and does not depend on a close target).
   `c_domain_aligner=None`) still only have human mappings; a domain whose best target is distant (new isotype) is numbered less well
   than by the HMM.
 
+## 4d. Evaluation details: metric, in-sample HMM, why alpaca is lower
+
+**Metric (all tables above).** Truth = the position labels of the decoded gapped string of a target that passes the cysteine test (positions <= 128,
+no hinge/CHS tail), e.g. `CH2_45.3 -> K`. The target's own sequence is numbered by the engine; a truth pair is correct only if the engine gives the
+same residue on the same label. Score = correct / truth pairs. Unnumbered residues count as wrong, extra numbered residues are not penalised
+(no precision). Queries are the target records themselves (no flanks), so real queries with flanks may do worse at the ends.
+Two aggregations were used: *pooled over residues* (HMM and SSW-reference rows of the first table, the tests) and *mean of per-domain fractions*
+(the SSW-on-targets table); for HMM in-sample both give the same figures (0.998 / 0.997 / 0.951), the others were not recomputed in both ways.
+
+**HMM trained on all targets, every target numbered (in-sample), comparable to SSW "none removed":**
+human 0.998 (4 domains < 1: IGHE CH2 0.88, IGHG2 CH2 0.98 - probably the 1.4-1.6 leading placement, not checked), mouse 0.997 (7 < 1:
+IGHE CH3 0.86, IGLC4*02 0.96), alpaca 0.951 (7 of 21 < 1: IGHM CH1 0.74, IGHA CH2 0.81, IGHM CH3 0.83, IGHE CH3 0.86, IGHM CH4-CHS 0.89,
+IGHE CH1 0.90, IGHM CH2 0.96). SSW with the exact record present: 0.999 / 1.000 / 0.997. SSW copies the record's cigar; the HMM compresses a
+domain type into one model and misses divergent isotypes. **Not done:** HMM leave-one-record-out (retrain without each target), the direct
+counterpart of the SSW leave-one-record-out row; only leave-one-species-out exists (0.983 / 0.950 / 0.939).
+
+**Why alpaca is lower (SSW, record itself removed = whole gene removed, one record per gene).** Alpaca has only 5 CH1, 7 CH2, 9 CH3 targets
+(human 21 / 30 / 40, mouse 23 / 20 / 26) and **no light chain targets at all** (alpaca light chain C domains get no SSW IMGT numbering; the HMM
+could number them, untested). IgG subclasses (IGHG1A, IGHG1B, IGHG2B, IGHG2C) are 86-97 % identical to each other, so they score 1.0 (two at 0.991).
+IGHA / IGHM / IGHE have no similar neighbour left (best remaining target 27-51 % identity): IGHM CH1 0.43 (39 % to IGHG1A CH1), IGHM CH2 0.71, IGHA CH2 0.72,
+IGHM CH4-CHS 0.74, IGHA CH3-CHS 0.76, IGHE CH2 0.77, IGHA CH1 0.78, IGHE CH1 0.81, IGHE CH3 0.81, IGHM CH3 0.82, IGHE CH4-CHS 0.89. The 0.868 mean
+mixes 11 domains near 1.0 with 10 in the 0.4-0.9 range; human and mouse keep allele neighbours after the removal, so the figures are not comparable.
+For a known alpaca gene the SSW number is ~0.997; for a new IGHA / IGHM / IGHE-like domain expect 0.4-0.9 (use the HMM).
+
 ## 5. Suggested next steps (PLAN.md TODO order)
 
 1. Recalibrate thresholds for the domain aligners.
 2. Nucleotide flow on `imgt_db/*/nt`.
 3. Hinge / CHS / M1-M2 targets and isoform consistency; IGHE membrane exon.
-4. Held-out validation of the HMM (leave-one-species/gene out), add CH3 positions 129/130, consider EU/Kabat via the HMM.
+4. Leave-one-record-out validation of the HMM (compare with SSW 0.989 / 0.989 / 0.868), recompute all tables with one aggregation, add CH3 positions 129/130, consider EU/Kabat via a human homolog; alpaca light chain C domains (no targets: SSW does not number them).
 5. Speed check and packaging of data files; then PR.
 
 ## 6. Quick commands
@@ -269,5 +295,6 @@ poetry run pytest                                                         # full
 poetry run pre-commit run --all-files
 poetry run python -m notebooks.data_processing.imgt_c_domains            # rebuild c_domains.tsv
 poetry run python -m notebooks.data_processing.c_domain_profiles         # rebuild HMM rows from the gapped strings (after c_domains.tsv)
+poetry run python -m notebooks.data_processing.c_domain_scheme_mappings  # rebuild the IMGT scheme mappings of the targets (after c_domains.tsv)
 python c_domain_alignment/compare_therapeutics.py                         # A vs B on therapeutics (writes .tsv next to it)
 ```
