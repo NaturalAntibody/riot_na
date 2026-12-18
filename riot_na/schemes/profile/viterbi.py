@@ -8,7 +8,8 @@ vectors over query rows i = 0..L (residues consumed). For a state s:
     silent:    V[s, i] = max_p (V[p, i] + t_ps)
     insert (emits log-odds 0, self-loop c):  V[s, i] = max(a[i], V[s, i-1] + c) = i c + cummax_j (a[j] - j c)
 
-Begin states: B is reachable after any number of free N-flank residues (V[B, i] = 0); B0 only at i = 0, so a truncated
+Begin states: B is reachable after any number of free N-flank residues (V[B, i] = 0, or i x c if the state has a
+self_loop c: a cost per flank residue); B0 only at i = 0, so a truncated
 start never drops query residues. End states: E is followed by free C-flank residues; E0 only at i = L.
 """
 
@@ -59,7 +60,9 @@ def _compiled(model: ProfileModel) -> _Compiled:
     return _COMPILED[key]
 
 
-def viterbi(model: ProfileModel, query: str) -> ViterbiResult:  # pylint: disable=too-many-locals,too-many-branches
+def viterbi(  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
+    model: ProfileModel, query: str
+) -> ViterbiResult:
     compiled = _compiled(model)
     states = model.states
     x = encode(query)
@@ -75,12 +78,13 @@ def viterbi(model: ProfileModel, query: str) -> ViterbiResult:  # pylint: disabl
         pred_index, pred_logp = compiled.preds[s]
         kind = state.kind
         if kind == "B":
-            scores[s] = 0.0
+            # free N-flank residues, unless the state has a flank cost (log probability per residue, C domain models)
+            scores[s] = 0.0 if state.self_loop == NEG_INF else rows * state.self_loop
             continue
         if kind == "B0":
             scores[s, 0] = 0.0
             continue
-        if not len(pred_index):
+        if pred_index.size == 0:
             continue
 
         if kind in EMITTING_KINDS:

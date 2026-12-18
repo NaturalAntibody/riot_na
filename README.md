@@ -330,6 +330,10 @@ riot_na -s EVQLVESGGGLVQPGGSLRLSCAAS... --input-type aa --scheme-numbering-engin
   (mutated or unusual first and last residues): the domain is never trimmed at the head or tail, `extend_alignment` has
   no effect. Mind that an end that is not an antibody residue at all (a tag or linker abutting the domain) is numbered
   too, if it falls inside the domain window found by the germline alignment.
+With C domains aligned one by one (multidomain AA mode), `profile` also numbers every IMGT C domain with a profile HMM of its
+domain type (CH1, CH2, CH3, CL; `riot_na/schemes/profile/c_domain_model.py`). It numbers divergent isotypes (IGHA, IGHD,
+IGHE, IGHM) and non-human domains (mouse, alpaca) that the reference-gene alignment of the `ssw` engine only partly
+numbers; EU and Kabat C numbering stay on the reference-gene mapping.
 
 Both engines use the V/J/C germline alignments found by SSW (germline calls, species, locus, identity and the constant
 region numbering do not depend on the engine); they differ in the scheme positions given to the residues of the

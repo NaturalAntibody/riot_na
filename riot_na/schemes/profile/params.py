@@ -87,6 +87,13 @@ class ProfileParams:  # pylint: disable=too-many-instance-attributes
     # CDR3) is far more common than one ending in the middle of a framework, and a query reaching a framework normally
     # shows several of its residues. Without it, a V tail ending in F/W was read as Phe/Trp118 (Q5)
     truncated_end_framework_cost: float = 3.0
+    # --- C domain models: cost (nats) per free N-flank residue before the domain, 0 = free flank (V domains)
+    flank_cost: float = 0.0
+    # C domain models: highest probability of extending an insertion (1 = learned from rows); a long insertion must cost
+    # more than leaving the residues as flank (e.g. the hinge in front of CH2 looks like a domain start)
+    max_insert_extension: float = 1.0
+    # C domain models: prior weight of every number of IMGT insertions before position 1 (0 ... 8), added to the observed counts
+    prior_lead: float = 0.5
     # --- query window around the SSW V/J hit (the domain SSW assigned), padded on both sides; without a J hit the
     # window ends no_j_extension residues after the V germline end
     window_padding: int = 15

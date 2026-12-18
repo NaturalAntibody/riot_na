@@ -19,6 +19,11 @@ from riot_na.common.fasta import parse_fasta
 from riot_na.config import GENE_DB_DIR
 from riot_na.data.model import CDomainAlignerType, CScheme, Organism, Scheme
 from riot_na.schemes.c_domain_numbering import CDomainNumberer
+from riot_na.schemes.profile.c_domain_model import (
+    c_domain_models,
+    number_with_profile,
+    reference_rows,
+)
 from riot_na.schemes.scheme_alignment import SchemeAligner
 
 THERAPEUTICS = Path("data/therapeutics.csv")
@@ -154,7 +159,7 @@ def test_domain_numbering_equals_whole_gene_numbering(gene: str, c_scheme: CSche
     query = v_domain + germline
 
     whole = get_or_create_riot_aa().run_on_sequence("x", query, Scheme.IMGT, c_scheme=c_scheme).c_scheme_residue_mapping
-    by_domain = _number_by_domain(query, c_scheme)
+    by_domain = _number_by_domain(query, c_scheme, v_length=len(v_domain))
     if not whole:  # EU numbering is not defined for IGLC
         assert not by_domain
         return
@@ -166,13 +171,22 @@ def test_domain_numbering_equals_whole_gene_numbering(gene: str, c_scheme: CSche
     assert len(by_domain) >= len(whole) - 70  # IGHG3 has a 62 residue hinge
 
 
-def _number_by_domain(query: str, c_scheme: CScheme) -> dict[str, str]:
-    """Residue mapping of all C domains of the query numbered one by one."""
-    numberer = CDomainNumberer(SchemeAligner())
+def _number_by_domain(query: str, c_scheme: CScheme, use_profile: bool = False, v_length: int = 0) -> dict[str, str]:
+    """
+    Residue mapping of all C domains of the query numbered one by one. The window of a domain is what the segments of the
+    API are: from the end of the preceding V (v_length) or C domain alignment to the end of the domain alignment (the last
+    domain: to the query end).
+    """
+    numberer = CDomainNumberer(SchemeAligner(), use_profile=use_profile)
     by_domain: dict[str, str] = {}
-    for domain in CDomainAligner((Organism.HOMO_SAPIENS,)).align(query):
+    domains = CDomainAligner((Organism.HOMO_SAPIENS,)).align(query)
+    for i, domain in enumerate(domains):
         a = domain.alignment
-        numbered = numberer.number(query[a.q_start : a.q_end], a.species, a.locus, domain.label, c_scheme)
+        start = domains[i - 1].alignment.q_end if i else v_length
+        end = len(query) if i + 1 == len(domains) else a.q_end
+        numbered = numberer.number(
+            query[start:end], (a.q_start - start, a.q_end - start), a.species, a.locus, domain.label, c_scheme
+        )
         if numbered:
             by_domain.update(numbered[0])
     return by_domain
@@ -278,3 +292,85 @@ def test_non_standard_therapeutics_by_aligner_and_numbering(
                 assert entry.c_scheme_residue_mapping, (entry.c_domain, entry.c_call)
     assert selected > 50
     assert agree / selected > 0.9
+
+
+# --- profile HMM numbering of C domains (scheme_numbering_engine="profile")
+
+
+@pytest.mark.parametrize("gene", ["IGHG1", "IGHG2", "IGHG3", "IGHG4", "IGKC", "IGLC1", "IGLC2", "IGLC3"])
+def test_profile_domain_numbering_equals_whole_gene_numbering(gene: str):
+    locus = "igh" if gene.startswith("IGH") else gene[:3].lower()
+    germline = {
+        r.description.split("\t")[0]: r.seq
+        for r in parse_fasta(GENE_DB_DIR / "gene_db" / "aa_genes_deduplicated" / "c_genes" / "human" / f"{locus}.fasta")
+    }[gene]
+    query = {"igh": VH, "igk": VK, "igl": VL}[locus] + germline
+
+    whole = (
+        get_or_create_riot_aa().run_on_sequence("x", query, Scheme.IMGT, c_scheme=CScheme.IMGT).c_scheme_residue_mapping
+    )
+    by_domain = _number_by_domain(query, CScheme.IMGT, use_profile=True, v_length=len(query) - len(germline))
+    differences = {k for k, residue in by_domain.items() if whole.get(k) != residue}
+    assert len(differences) <= 3, sorted(differences)
+    assert len(by_domain) >= len(whole) - 70  # IGHG3 has a 62 residue hinge
+
+
+def _domain_records(species: str) -> list[dict[str, str]]:
+    path = GENE_DB_DIR / "imgt_db" / species / "c_domains.tsv"
+    with path.open(encoding="utf-8") as handle:
+        return [r for r in csv.DictReader(handle, delimiter="\t") if len(r["sequence"]) >= 90]
+
+
+@pytest.mark.parametrize("species", ["human", "mouse", "alpaca"])
+def test_profile_numbers_c_domains_of_all_isotypes_and_species(species: str):
+    """
+    Every IMGT C domain target (also isotypes without a scheme mapping and species without any) is numbered over most
+    of its length with the conserved cysteines IMGT 23 and 104 in place.
+    """
+    domain_of = {
+        "CH1": "CH1",
+        "CH2": "CH2",
+        "H-CH2": "CH2",
+        "CH3": "CH3",
+        "CH3-CHS": "CH3",
+        "CH4": "CH3",
+        "CH4-CHS": "CH3",
+        "C-REGION": "CL",
+    }
+    records = [r for r in _domain_records(species) if r["label"] in domain_of]
+    assert records
+    covered = 0.0
+    cysteines = 0
+    for record in records:
+        numbering = number_with_profile(record["sequence"], record["label"])
+        if numbering is None:
+            continue
+        mapping, positional = numbering
+        covered += len(mapping) / len(record["sequence"])
+        prefix = domain_of[record["label"]]
+        cysteines += mapping.get(f"{prefix}_23") == "C" and mapping.get(f"{prefix}_104") == "C"
+        assert sorted(positional) == list(positional)  # numbered residues follow each other in the query
+    assert covered / len(records) > 0.85
+    assert cysteines / len(records) > 0.95
+
+
+def test_profile_numbering_through_the_api_numbers_non_human_c_domains():
+    mouse_ch1 = next(r["sequence"] for r in _domain_records("mouse") if r["label"] == "CH1")
+    query = VH + mouse_ch1
+    riot = get_or_create_multidomain_riot_aa(scheme_numbering_engine="profile")
+    entries = riot.run_on_sequence("x", query, Scheme.IMGT, c_scheme=CScheme.IMGT)
+    c_entry = [e for e in entries if e.domain_type == "C"][0]
+    assert c_entry.locus_species == "mouse" and c_entry.c_numbering_scheme == "imgt"
+    assert len(c_entry.c_scheme_residue_mapping) > 0.9 * len(mouse_ch1)
+    # the SSW engine has no mappings of mouse C genes
+    ssw_entries = get_or_create_multidomain_riot_aa().run_on_sequence("x", query, Scheme.IMGT, c_scheme=CScheme.IMGT)
+    assert not [e for e in ssw_entries if e.domain_type == "C"][0].c_scheme_residue_mapping
+
+
+def test_profile_rows_cover_all_positions():
+    for domain, rows in reference_rows(GENE_DB_DIR).items():
+        assert rows, domain
+        for row in rows:
+            assert row.ops.count("M") + row.ops.count("D") == 95
+            assert len(row.residues) == row.ops.count("M") + row.ops.count("I")
+    assert set(c_domain_models(GENE_DB_DIR)) == {"CH1", "CH2", "CH3", "CL"}

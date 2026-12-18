@@ -31,7 +31,7 @@ Today: `align_jc_aa` aligns the remainder after J once, so `AlignmentsAA.c` hold
 4. [~] (prototype `CDomainSegmentAligner`; clips 1-2 residues at ends) Domain aligner B: reuse `MultiSpeciesSegmentPrefiltering` / `SegmentGeneAlignerAA`; check `min_segment_length`/`min_coverage` on ~100 aa domains.
 5. [~] (params added, thresholds copied from c_aa; recalibration in TODO) `c_domain_aa` entry in `AlignerParams`; recalibrate thresholds (`python -m scripts.thresholds`).
 6. [x] Result model: keep `AlignmentsAA.c`; add `c_domains` (label, names, query span, alignment). AIRR columns for the domain list (design to confirm).
-7. [~] (SSW reference-domain numbering done and checked; HMM way open) IMGT C numbering per domain from the target's own gapped record (M = residue, D = gap column). EU/Kabat stay on existing mapping path.
+7. [x] (SSW reference-domain numbering and profile HMM numbering done, see implementation.md §12) IMGT C numbering per domain from the target's own gapped record (M = residue, D = gap column). EU/Kabat stay on existing mapping path.
 8. [x] (see implementation.md §7; A preferred) Compare A vs B vs current on: therapeutics (Fc fusions, CrossMab, VL-CH1), full heavy/light chains, baseline sets. Pick the winner.
 9. [ ] NT flow using `imgt_db/*/nt`.
 10. [~] (tests and README done; speed check and packaging open) Tests, speed check (current ~3.5 ms/AA sequence), packaging (`riot_na/databases` ships in the wheel).

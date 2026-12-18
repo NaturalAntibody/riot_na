@@ -224,8 +224,8 @@ class MultidomainRiotNumberingAA:
     ) -> list[SegmentedAirrRearrangementEntryAA]:
         """Entries of all V and all C domains of the query, sorted by position."""
         entries: list[SegmentedAirrRearrangementEntryAA] = []
-        for domain in domains:
-            end = v_segment_end(domain, c_domains)
+        v_ends = [v_segment_end(domain, c_domains) for domain in domains]
+        for domain, end in zip(domains, v_ends):
             rearrangement = SegmentedAirrRearrangementEntryAA(
                 sequence_header=header,
                 sequence_aa=domain.query[domain.segment_start : end],
@@ -241,7 +241,7 @@ class MultidomainRiotNumberingAA:
                 )
             )
 
-        c_segments = c_domain_segments(c_domains, [d.segment_start for d in domains], len(query_sequence))
+        c_segments = c_domain_segments(c_domains, [d.segment_start for d in domains], v_ends, len(query_sequence))
         for c_domain, segment in zip(c_domains, c_segments):
             entries.append(
                 build_c_domain_entry(
@@ -348,7 +348,15 @@ def create_multidomain_riot_aa(
         CDomainAlignerType(c_domain_aligner), allowed_species, db_dir, c_genes_organism, params
     )
     return MultidomainRiotNumberingAA(
-        segment_vjc_aligner_aa, scheme_aligner, domain_aligner, CDomainNumberer(scheme_aligner, db_dir, params)
+        segment_vjc_aligner_aa,
+        scheme_aligner,
+        domain_aligner,
+        CDomainNumberer(
+            scheme_aligner,
+            db_dir,
+            params,
+            use_profile=SchemeNumberingEngine(scheme_numbering_engine) == SchemeNumberingEngine.PROFILE,
+        ),
     )
 
 

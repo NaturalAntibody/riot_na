@@ -26,6 +26,7 @@ from riot_na.data.model import (
     Locus,
     Organism,
 )
+from riot_na.schemes.profile.c_domain_model import number_with_profile
 from riot_na.schemes.scheme_alignment import (
     SchemeAligner,
     c_scheme_alignment,
@@ -97,8 +98,11 @@ class CDomainNumberer:
         scheme_aligner: SchemeAligner,
         db_dir: Path = GENE_DB_DIR,
         params: AlignerParams = DEFAULT_ALIGNER_PARAMS,
+        use_profile: bool = False,
     ) -> None:
+        """use_profile: number IMGT C domains with the profile HMMs (riot_na.schemes.profile.c_domain_model)."""
         self.scheme_aligner = scheme_aligner
+        self.use_profile = use_profile
         self.db_dir = Path(db_dir)
         gene_params = params.c_domain_aa
         # reference domain slices are aligned directly (align_to_genes), without prefiltering and thresholds
@@ -119,18 +123,36 @@ class CDomainNumberer:
                 ssw_params=gene_params.aligner,
             )
 
-    def number(
+    def number(  # pylint: disable=too-many-arguments
         self,
-        domain_query: str,
+        query: str,
+        aligned: tuple[int, int],
         species: Organism,
         locus: Locus,
         label: str,
         c_scheme: CScheme = CScheme.IMGT,
     ) -> Optional[tuple[dict[str, str], dict[int, str]]]:
         """
-        Residue mapping in the C scheme (IMGT: CH2_1, CH2_2, ...; EU: 118, ...) and positional mapping of the domain query, None if the domain has no
-        reference or is not alignable to it, or the reference gene has no mapping in the scheme (EU of IGLC).
+        Residue mapping in the C scheme (IMGT: CH2_1, CH2_2, ...; EU: 118, ...) and positional mapping (relative to
+        the query) of the C domain in query, found by the aligner at query[aligned[0]:aligned[1]]. None if the domain
+        has no reference, is not alignable to it, or the scheme has no mapping for it.
+
+        IMGT with the profile engine: the profile HMM of the domain type decodes the whole query (residues around the
+        domain are free flanks), for any species. Otherwise (SSW engine, EU and Kabat): the aligned part is aligned to
+        the reference gene domain, human domains only (no mappings of other species exist).
         """
+        if self.use_profile and c_scheme == CScheme.IMGT:
+            return number_with_profile(query, label, self.db_dir)
+        numbered = self._number_by_reference(query[aligned[0] : aligned[1]], species, locus, label, c_scheme)
+        if numbered is None:
+            return None
+        residue_mapping, positional_mapping = numbered
+        return residue_mapping, {position + aligned[0]: key for position, key in positional_mapping.items()}
+
+    def _number_by_reference(
+        self, domain_query: str, species: Organism, locus: Locus, label: str, c_scheme: CScheme
+    ) -> Optional[tuple[dict[str, str], dict[int, str]]]:
+        """Numbering by alignment to the reference gene domain, positional mapping relative to domain_query."""
         if species != Organism.HOMO_SAPIENS:
             return None
         reference_label = HEAVY_REFERENCE_DOMAIN.get(label) if locus == Locus.IGH else label

@@ -169,3 +169,37 @@ Open point: thresholds (copied from `c_aa`) still need recalibration with the sm
   `min_internal_alignment_length` 50 and is not found with either setting.) Default scoring has precomputed Gumbel
   parameters. The reference alignment of the numbering (`CDomainNumberer`) now simply uses the same aligner settings
   (`REFERENCE_ALIGNMENT_PARAMS` removed). Tests for the synthetic cases added.
+
+## 11. Where the segment aligner (variant B) is weaker than the iterative one
+
+Collected for the record; this is why `iterative` is the default.
+
+- Ends are clipped: segments come from k-mer prefiltering, so a domain alignment loses 1-2 residues at the ends (CH1
+  97 instead of 98, CL 102 instead of 106 numbered residues). Numbering covers fewer residues.
+- Truncated domains are missed: a CH2 cut to 75 residues (andecaliximab heavy chain) is found by iterative only.
+- Domains with insertions are missed or fragmented: CH3 with a 20 residue insertion gives a 30 residue fragment (gap
+  extend 5) or nothing (extend 1); iterative finds the full CH3 (127 residues aligned, identity 0.84).
+- Repeated stretches merge: abituzumab heavy chain has a duplicated CH2 stretch (340-390), iterative reports two CH2
+  hits, segment one.
+- Segment settings (`min_prefiltering_coverage`, `min_segment_length`) are borrowed from V segmentation and not tuned for
+  ~100 residue C domains; the two aligners disagree on the domain list of 2 of 2256 therapeutics.
+- Both miss a CH2 with a 30 residue deletion (two halves below `min_internal_alignment_length` 50).
+- Advantage of segment: about 40% faster for the C domain step (0.8 vs 1.3 ms per sequence).
+
+## 12. C domain profile HMMs (`scheme_numbering_engine="profile"`)
+
+`riot_na/schemes/profile/c_domain_model.py`: one linear Plan7-like HMM per domain type (CH1, CH2, CH3, CL; IMGT scheme,
+95 positions, IMGT 1.x leading insertions). `CDomainNumberer(use_profile=True)` decodes the whole window of a domain (the
+API segment: hinge/linker in front is free flank) with Viterbi; EU/Kabat and the SSW engine keep the reference-gene
+alignment. Works for every species and isotype (no whole-gene mapping needed). Domains whose conserved cysteines IMGT 23
+and 104 are not numbered as such get no numbering.
+
+* Rows: reference germlines (10 human genes with scheme mappings, split into domains) expanded with all IMGT domain targets
+  (human, mouse, alpaca; `expand_rows`, 2 rounds, 0.85 coverage) -> `databases/imgt_db/c_domain_profile_rows.tsv`;
+  rebuild with `python -m notebooks.data_processing.c_domain_profiles`.
+* Parameters (`C_DOMAIN_PARAMS`) tuned on all domain targets: weak emissions (strength 4; strong emissions make a truncated
+  or empty alignment of divergent isotypes cheaper than a full one), costly truncation, 1 nat per flank residue, insertions
+  extend with probability <= 0.2 (otherwise a 62 aa IGHG3 hinge is absorbed as an insertion), no insert state after position 1.
+* Result over 211 domain targets of 3 species: 0.95-0.99 of residues numbered; C23&C104 in place in 1.00 (expanded rows;
+  reference rows alone 0.85 for divergent human isotypes). Divergent isotypes (IGHA/D/E/M) numbered 0.95 vs ~0.6-0.85 SSW.
+* Per-domain numbering equals the whole-gene mapping for IGHG1-4/IGKC/IGLC1-3 (tests).

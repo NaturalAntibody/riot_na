@@ -16,10 +16,11 @@ from riot_na.schemes.c_domain_numbering import CDomainNumberer
 
 def v_segment_end(segment: SegmentAlignmentsAA, c_domains: Sequence[CDomainAlignment]) -> int:
     """
-    End of a V domain segment when C domains are aligned separately: the segment ends where the first C domain inside
-    it starts (the V segment otherwise runs to the next V domain), but not before the J alignment ends. A C domain may
-    overlap the end of the J alignment by a residue or two (J end and C start are ambiguous), the V and the C segment
-    overlap by that much then.
+    End of a V domain segment when C domains are aligned separately. A V segment otherwise runs to the next V domain; if
+    a C domain starts inside it the segment ends with the J alignment (at the start of that C domain if no J was found),
+    and what follows, up to the C domain alignment, belongs to the C domain (e.g. the first residues of CH1 that the
+    local alignment left out). A C domain may overlap the end of the J alignment by a residue or two (J end and C start
+    are ambiguous), the V and the C segment overlap by that much then.
     """
     end = segment.segment_end
     v, j = segment.alignments.v, segment.alignments.j
@@ -29,32 +30,35 @@ def v_segment_end(segment: SegmentAlignmentsAA, c_domains: Sequence[CDomainAlign
     starts = [d.alignment.q_start for d in c_domains if v_end <= d.alignment.q_start < end]
     if not starts:
         return end
-    j_end = segment.segment_start + v.q_end + j.q_end if j else v_end
-    return min(end, max(min(starts), j_end))
+    return min(end, v_end + j.q_end if j else min(starts))
 
 
 def c_domain_segments(
-    c_domains: Sequence[CDomainAlignment], v_segment_starts: Sequence[int], query_length: int
+    c_domains: Sequence[CDomainAlignment],
+    v_segment_starts: Sequence[int],
+    v_segment_ends: Sequence[int],
+    query_length: int,
 ) -> list[tuple[int, int]]:
     """
     0-based [start, end) of the segment of every C domain (sorted by position), so that segments of V and C domains
-    cover the query without gaps. A domain segment starts where the preceding C domain alignment ends (residues between
-    domains, e.g. the hinge, belong to the following domain) and the last domain of a run ends at the next V segment.
+    cover the query without gaps. A domain segment starts where the preceding V segment or C domain alignment ends
+    (residues between domains, e.g. the hinge, belong to the following domain), a leading C domain at the query start,
+    and the last domain of a run ends at the next V segment.
     """
     segments = []
     for i, domain in enumerate(c_domains):
         alignment = domain.alignment
-        previous_end = c_domains[i - 1].alignment.q_end if i > 0 else None
-        # the first domain of a run (after V domains or at the query start) starts at its alignment
-        start = alignment.q_start if (i > 0 or any(s < alignment.q_start for s in v_segment_starts)) else 0
-        if previous_end is not None and not any(previous_end <= s <= alignment.q_start for s in v_segment_starts):
+        previous_end = c_domains[i - 1].alignment.q_end if i > 0 else 0
+        preceding_v_ends = [e for e in v_segment_ends if previous_end <= e <= alignment.q_start]
+        if preceding_v_ends:
+            start = max(preceding_v_ends)
+        elif i > 0:
             start = previous_end
+        else:
+            start = alignment.q_start if any(s < alignment.q_start for s in v_segment_starts) else 0
         next_start = c_domains[i + 1].alignment.q_start if i + 1 < len(c_domains) else None
         next_v = min((s for s in v_segment_starts if s >= alignment.q_end), default=query_length)
-        if next_start is None or next_v <= next_start:
-            end = next_v
-        else:
-            end = alignment.q_end
+        end = next_v if (next_start is None or next_v <= next_start) else alignment.q_end
         segments.append((start, end))
     return segments
 
@@ -104,14 +108,16 @@ def build_c_domain_entry(  # pylint: disable=too-many-arguments,too-many-locals
     entry.c_germline_end_aa = alignment.t_end
 
     if c_scheme is not None and numberer is not None:
+        # the entry sequence is the window of the numbering; positions are relative to it
         numbering = numberer.number(
-            query[alignment.q_start : alignment.q_end], alignment.species, alignment.locus, domain.label, c_scheme
+            sequence,
+            (offset, offset + alignment.q_end - alignment.q_start),
+            alignment.species,
+            alignment.locus,
+            domain.label,
+            c_scheme,
         )
         if numbering:
-            residue_mapping, positional_mapping = numbering
             entry.c_numbering_scheme = c_scheme.value
-            entry.c_scheme_residue_mapping = residue_mapping
-            entry.c_positional_scheme_mapping = {
-                position + offset: label for position, label in positional_mapping.items()
-            }
+            entry.c_scheme_residue_mapping, entry.c_positional_scheme_mapping = numbering
     return entry
