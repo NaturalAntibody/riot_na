@@ -50,11 +50,12 @@ Today: `align_jc_aa` aligns the remainder after J once, so `AlignmentsAA.c` hold
 
 ## TODO (deferred)
 
+- Glocal / HMM alignment of C domains to the scheme so divergent ends (IGHE CH2, IGHD CH3, ...) are numbered completely.
+
 - HMM (profile engine) numbering of C domains: profile HMM per C domain built from IMGT-numbered domains, so divergent isotypes (IGHM, IGHA, IGHE, mouse, alpaca) are numbered completely.
 
 - Recalibrate `c_domain_aa` / `segment_c_domain_aa` thresholds (`python -m scripts.thresholds`) for the domain database.
 - Nucleotide flow (`imgt_db/*/nt`).
-- EU and Kabat numbering of single C domains (only IMGT is derived per domain for now).
 
 - Hinge (`H`, `H1`-`H4`), `CHS`, `M`, `M1`, `M2` as alignment targets. Too short for k=3 prefiltering
   (hinge ~15 aa, CHS 2-20); needs a different approach (anchored to neighbouring domains, or direct SSW).

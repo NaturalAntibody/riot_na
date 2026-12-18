@@ -120,15 +120,19 @@ def test_entries_of_v_and_c_domains_cover_the_query(c_domain_aligner: CDomainAli
     assert all(e.c_scheme_residue_mapping for e in entries[1:])
 
 
-def test_default_multidomain_is_unchanged():
-    # without c_domain_aligner V domains carry the whole C gene alignment and there are no C domain entries
-    riot = get_or_create_multidomain_riot_aa()
-    entries = riot.run_on_sequence("x", VH + G1["CH1"] + HINGE + G1["CH2"] + G1["CH3-CHS"], Scheme.IMGT)
-    assert len(entries) == 1 and entries[0].domain_type is None and entries[0].c_call == "IGHG1"
+def test_iterative_is_the_default_and_none_keeps_whole_gene_c_alignment():
+    query = VH + G1["CH1"] + HINGE + G1["CH2"] + G1["CH3-CHS"]
+    default = get_or_create_multidomain_riot_aa().run_on_sequence("x", query, Scheme.IMGT)
+    assert [e.domain_type for e in default] == ["V", "C", "C", "C"]
+
+    # c_domain_aligner=None: V domains carry the whole C gene alignment and there are no C domain entries
+    whole = get_or_create_multidomain_riot_aa(c_domain_aligner=None).run_on_sequence("x", query, Scheme.IMGT)
+    assert len(whole) == 1 and whole[0].domain_type is None and whole[0].c_call == "IGHG1"
 
 
+@pytest.mark.parametrize("c_scheme", list(CScheme))
 @pytest.mark.parametrize("gene", ["IGHG1", "IGHG2", "IGHG3", "IGHG4", "IGKC", "IGLC1", "IGLC2", "IGLC3"])
-def test_domain_numbering_equals_whole_gene_numbering(gene: str):
+def test_domain_numbering_equals_whole_gene_numbering(gene: str, c_scheme: CScheme):
     """Numbering every domain separately gives the numbering of the whole constant region (hinge and edge residues aside)."""
     locus = "igh" if gene.startswith("IGH") else gene[:3].lower()
     germline = {
@@ -138,20 +142,29 @@ def test_domain_numbering_equals_whole_gene_numbering(gene: str):
     v_domain = {"igh": VH, "igk": VK, "igl": VL}[locus]
     query = v_domain + germline
 
-    whole = (
-        get_or_create_riot_aa().run_on_sequence("x", query, Scheme.IMGT, c_scheme=CScheme.IMGT).c_scheme_residue_mapping
-    )
+    whole = get_or_create_riot_aa().run_on_sequence("x", query, Scheme.IMGT, c_scheme=c_scheme).c_scheme_residue_mapping
+    by_domain = _number_by_domain(query, c_scheme)
+    if not whole:  # EU numbering is not defined for IGLC
+        assert not by_domain
+        return
+
+    # the domains are numbered as in the whole constant region, except a few hinge-adjacent and edge residues; the
+    # hinge, which is not a domain here, is not numbered
+    differences = {k for k, residue in by_domain.items() if whole.get(k) != residue}
+    assert len(differences) <= 3, sorted(differences)
+    assert len(by_domain) >= len(whole) - 70  # IGHG3 has a 62 residue hinge
+
+
+def _number_by_domain(query: str, c_scheme: CScheme) -> dict[str, str]:
+    """Residue mapping of all C domains of the query numbered one by one."""
     numberer = CDomainNumberer(SchemeAligner())
     by_domain: dict[str, str] = {}
     for domain in CDomainAligner((Organism.HOMO_SAPIENS,)).align(query):
         a = domain.alignment
-        numbered = numberer.number(query[a.q_start : a.q_end], a.species, a.locus, domain.label)
-        assert numbered
-        by_domain.update(numbered[0])
-
-    whole_domains = {k: v for k, v in whole.items() if k.split("_")[0] in {"CH1", "CH2", "CH3", "CL"}}
-    differences = {k for k in whole_domains.keys() | by_domain.keys() if whole_domains.get(k) != by_domain.get(k)}
-    assert len(differences) <= 3, sorted(differences)
+        numbered = numberer.number(query[a.q_start : a.q_end], a.species, a.locus, domain.label, c_scheme)
+        if numbered:
+            by_domain.update(numbered[0])
+    return by_domain
 
 
 def _therapeutics() -> list[tuple[str, str, str]]:

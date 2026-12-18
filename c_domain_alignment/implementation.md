@@ -139,3 +139,21 @@ Open point: thresholds (copied from `c_aa`) still need recalibration with the sm
   molecules, plus all molecules outside V+CL / V+CH1+CH2+CH3 with both aligners). Therapeutics tests are skipped when
   `data/therapeutics.csv` is missing. The rest of the suite (7488 tests) passes.
 - On all 2256 therapeutics: 34 domain patterns; segments partition the query for every molecule (iterative and segment).
+
+## 9. Default, IGHM CH2 numbering, EU/Kabat per domain (2026-12-18)
+
+- `iterative` is now the default (`create_multidomain_riot_aa`, `get_or_create_*`, `run_on_file_mp`, CLI
+  `--c-domain-aligner iterative|segment|none`; `None` / `none` = whole C gene per V domain, the previous behaviour).
+  Existing tests of the whole-gene mode (`test_multidomain_alignment.py`, `test_c_numbering.py` multidomain and CLI tests)
+  and `tests/regression/multidomain_baseline.py` pass `c_domain_aligner=None` explicitly; the stored baseline pickle stays comparable.
+- Why IGHM CH2 had 36 of 112 residues numbered: the alignment to the IGHG1 CH2 reference used the C domain detection
+  scoring (gap extend 5, set so linkers are not bridged). IGHM CH2 is about 27% identical to IGHG1 CH2, so a high gap
+  extension leaves only a 36 residue ungapped core. The reference alignment now uses the default scoring
+  (open 11, extend 1): IGHM CH2 94 of 112, IGHD CH2 88 of 108, IGHM CH3 88 of 106. Check with conserved residues: IMGT
+  C23 and C104 are cysteines in 93% and 92% of all 115 human domain targets (87% / 92% before; the remaining misses are
+  mostly tiny partial records of IGHM/IGHG3 and IGHE/IGHD CH2/CH3 whose alignment to IGHG1 stops short).
+  Still open: local alignment leaves the divergent ends unnumbered (IGHE CH2 67 of 107, IGHD CH3 69 of 108); a glocal
+  alignment (the HMM way) would number them.
+- EU and Kabat numbering now work per domain too (same reference alignment, `CDomainNumberer.number(..., c_scheme)`;
+  EU is undefined for IGLC). Test: per-domain numbering equals whole-gene numbering for IGHG1-4, IGKC, IGLC1-3 in all
+  three C schemes (at most 3 differing residues, hinge excluded).

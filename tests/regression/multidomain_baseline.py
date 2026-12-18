@@ -101,7 +101,7 @@ def _init_single_domain_worker() -> None:
 
 def _init_multidomain_worker() -> None:
     global _multidomain_numbering  # pylint: disable=global-statement
-    _multidomain_numbering = create_multidomain_riot_aa()
+    _multidomain_numbering = create_multidomain_riot_aa(c_domain_aligner=None)
 
 
 def _number_single_domain(molecule: Molecule) -> AirrRearrangementEntryAA:

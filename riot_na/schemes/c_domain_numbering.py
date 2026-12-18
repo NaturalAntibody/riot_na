@@ -1,5 +1,5 @@
 """
-IMGT numbering of a single C domain (CH1, H-CH2, CH2, CH3, CH4, CL) found by the C domain aligner.
+Numbering (IMGT, EU or Kabat) of a single C domain (CH1, H-CH2, CH2, CH3, CH4, CL) found by the C domain aligner.
 
 The domain is aligned to the matching domain of a reference gene that has an IMGT scheme mapping (human IGHG1 for
 heavy chain domains, IGKC and IGLC1 for light chains; the same positions the whole gene numbering assigns to other
@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Optional
 
 from riot_na.alignment.gene_aligner import GeneAlignerAA
-from riot_na.alignment.params import DEFAULT_ALIGNER_PARAMS, AlignerParams
+from riot_na.alignment.params import DEFAULT_ALIGNER_PARAMS, AASSWParams, AlignerParams
 from riot_na.common.fasta import parse_fasta
 from riot_na.config import GENE_DB_DIR
 from riot_na.data.model import (
@@ -34,6 +34,11 @@ from riot_na.schemes.scheme_alignment import (
     produce_c_numbering,
 )
 
+# Smith-Waterman scoring of the alignment to the reference domain. Default gap penalties, not the high gap extension of
+# C domain detection (which keeps linkers from being bridged): the domain is already delimited, and the domains of other
+# isotypes (IGHM, IGHD, IGHE, IGHA) are only 20-40% identical to the IGHG1 / IGKC reference, so a high gap extension
+# breaks the alignment into a short core (IGHM CH2: 36 of 112 residues numbered, 94 with default gaps).
+REFERENCE_ALIGNMENT_PARAMS = AASSWParams()
 REFERENCE_GENES = {Locus.IGH: "IGHG1", Locus.IGK: "IGKC", Locus.IGL: "IGLC1"}
 # IMGT labels of heavy chain domains by the reference domain they are numbered on
 HEAVY_REFERENCE_DOMAIN = {
@@ -116,15 +121,20 @@ class CDomainNumberer:
                 distance_threshold=gene_params.prefiltering.distance_threshold,
                 top_n=gene_params.prefiltering.top_n,
                 modulo_n=gene_params.prefiltering.modulo_n,
-                ssw_params=gene_params.aligner,
+                ssw_params=REFERENCE_ALIGNMENT_PARAMS,
             )
 
     def number(
-        self, domain_query: str, species: Organism, locus: Locus, label: str
+        self,
+        domain_query: str,
+        species: Organism,
+        locus: Locus,
+        label: str,
+        c_scheme: CScheme = CScheme.IMGT,
     ) -> Optional[tuple[dict[str, str], dict[int, str]]]:
         """
-        IMGT residue mapping (CH2_1, CH2_2, ...) and positional mapping of the domain query, None if the domain has no
-        reference or is not alignable to it.
+        Residue mapping in the C scheme (IMGT: CH2_1, CH2_2, ...; EU: 118, ...) and positional mapping of the domain query, None if the domain has no
+        reference or is not alignable to it, or the reference gene has no mapping in the scheme (EU of IGLC).
         """
         if species != Organism.HOMO_SAPIENS:
             return None
@@ -148,7 +158,7 @@ class CDomainNumberer:
             t_seq=reference.sequence,
         )
 
-        mapping = self.scheme_aligner.c_scheme_mapping_facades[CScheme.IMGT].get_mapping(species, reference.gene_id)
+        mapping = self.scheme_aligner.c_scheme_mapping_facades[c_scheme].get_mapping(species, reference.gene_id)
         if mapping is None:
             return None
         chain_type = ChainType.from_locus(locus)
@@ -158,8 +168,8 @@ class CDomainNumberer:
                 self.scheme_aligner.c_scheme_mapping_facades[CScheme.EU].get_mapping(species, reference.gene_id),
                 chain_type,
             )
-        scheme_alignment = c_scheme_alignment(alignment_entry, mapping, CScheme.IMGT, 0, anchors)
-        residue_mapping = produce_c_numbering(domain_query, scheme_alignment, CScheme.IMGT, chain_type)
+        scheme_alignment = c_scheme_alignment(alignment_entry, mapping, c_scheme, 0, anchors)
+        residue_mapping = produce_c_numbering(domain_query, scheme_alignment, c_scheme, chain_type)
         if not residue_mapping:
             return None
         return residue_mapping, get_positional_scheme_mapping(residue_mapping, scheme_alignment.q_start)

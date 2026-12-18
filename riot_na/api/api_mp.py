@@ -144,7 +144,7 @@ class _MultidomainWorkerAA:
         c_genes_organism: Optional[Organism] = None,
         params: AlignerParams = DEFAULT_ALIGNER_PARAMS,
         scheme_numbering_engine: SchemeNumberingEngine = SchemeNumberingEngine.SSW,
-        c_domain_aligner: Optional[CDomainAlignerType] = None,
+        c_domain_aligner: Optional[CDomainAlignerType] = CDomainAlignerType.ITERATIVE,
     ) -> None:
         self.numbering = create_multidomain_riot_aa(
             allowed_species=allowed_species,
@@ -193,7 +193,7 @@ def _worker_initializer(  # pylint: disable=too-many-arguments
     c_genes_organism: Optional[Organism] = None,
     params: AlignerParams = DEFAULT_ALIGNER_PARAMS,
     scheme_numbering_engine: SchemeNumberingEngine = SchemeNumberingEngine.SSW,
-    c_domain_aligner: Optional[CDomainAlignerType] = None,
+    c_domain_aligner: Optional[CDomainAlignerType] = CDomainAlignerType.ITERATIVE,
 ):
     global worker  # pylint: disable=global-statement,global-variable-undefined
     # warned about once, in the parent process
@@ -253,7 +253,7 @@ def run_on_file_mp(  # pylint: disable=too-many-arguments
     c_genes_organism: Optional[Organism] = None,
     params: AlignerParams = DEFAULT_ALIGNER_PARAMS,
     scheme_numbering_engine: SchemeNumberingEngine = SchemeNumberingEngine.SSW,
-    c_domain_aligner: Optional[CDomainAlignerType] = None,
+    c_domain_aligner: Optional[CDomainAlignerType] = CDomainAlignerType.ITERATIVE,
 ):
     if input_format != "fasta":
         raise ValueError(f"Unsupported input format: {input_format!r}; only 'fasta' is supported")

@@ -16,12 +16,12 @@ class TestMultiDomainAlignments:
     @pytest.fixture
     def human_riot_aa(self) -> MultidomainRiotNumberingAA:
         """Get amino acid numbering API."""
-        return create_multidomain_riot_aa(allowed_species=(Organism.HOMO_SAPIENS,))
+        return create_multidomain_riot_aa(allowed_species=(Organism.HOMO_SAPIENS,), c_domain_aligner=None)
 
     @pytest.fixture
     def riot_aa(self) -> MultidomainRiotNumberingAA:
         """Get amino acid numbering API."""
-        return get_or_create_multidomain_riot_aa()
+        return get_or_create_multidomain_riot_aa(c_domain_aligner=None)
 
     @pytest.fixture
     def riot_nt(self) -> MultidomainRiotNumberingNT:

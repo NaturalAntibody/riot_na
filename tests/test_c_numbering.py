@@ -107,7 +107,9 @@ def riot_aa_for(query: str) -> RiotNumberingAA:
 
 
 def multidomain_riot_aa_forced_c():
-    return get_or_create_multidomain_riot_aa(c_genes_organism=Organism.HOMO_SAPIENS, params=FORCED_C_PARAMS)
+    return get_or_create_multidomain_riot_aa(
+        c_genes_organism=Organism.HOMO_SAPIENS, params=FORCED_C_PARAMS, c_domain_aligner=None
+    )
 
 
 def assert_positional_mapping_consistent(query: str, airr: AirrRearrangementEntryAA):
@@ -825,7 +827,7 @@ def test_cli_single_sequence_csv_output(tmp_path: Path, multiple_domains: bool):
         "--c-scheme",
         "eu",
     ]
-    args += ["-o", str(output_path), "--multiple-domains", str(multiple_domains)]
+    args += ["-o", str(output_path), "--multiple-domains", str(multiple_domains), "--c-domain-aligner", "none"]
 
     result = CliRunner().invoke(run_riot, args)
 
@@ -886,7 +888,7 @@ def test_c_numbering_of_vl_ch1_human(human_riot_aa: RiotNumberingAA):
 
 
 def test_c_numbering_multiple_domains_scfv_fc_human():
-    riot_aa = get_or_create_multidomain_riot_aa()
+    riot_aa = get_or_create_multidomain_riot_aa(c_domain_aligner=None)
     query = VH + "GGGGSGGGGSGGGGS" + VK_HUMAN + secreted_ighg("IGHG1")
     heavy, light = riot_aa.run_on_sequence("", query, c_scheme=CScheme.EU)  # pylint: disable=unbalanced-tuple-unpacking
 

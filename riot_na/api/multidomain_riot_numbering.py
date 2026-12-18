@@ -306,7 +306,7 @@ def create_multidomain_riot_aa(
     c_genes_organism: Optional[Organism] = None,
     params: AlignerParams = DEFAULT_ALIGNER_PARAMS,
     scheme_numbering_engine: SchemeNumberingEngine = SchemeNumberingEngine.SSW,
-    c_domain_aligner: Optional[CDomainAlignerType] = None,
+    c_domain_aligner: Optional[CDomainAlignerType] = CDomainAlignerType.ITERATIVE,
 ) -> MultidomainRiotNumberingAA:
     """
     Factory function for creating MultidomainRiotNumberingAA object, which numbers all domains of multiple domain
@@ -325,9 +325,9 @@ def create_multidomain_riot_aa(
     - scheme_numbering_engine : Algorithm placing the aligned query on the numbering scheme: "ssw" (default, local
     Smith-Waterman alignment to the scheme germline, mirrors the indels of the pairwise alignment) or "profile"
     (glocal alignment of the whole domain to a profile HMM of the scheme, see the README).
-    - c_domain_aligner : "iterative" or "segment": align every C domain (CH1, CH2, CH3, CL, ...) separately to the IMGT C
-    domain database, instead of one whole C gene per V domain. The result then has an entry for every V and every C
-    domain (domain_type "V" / "C"), see the README. Default None: whole C genes, as before.
+    - c_domain_aligner : how constant regions are aligned. "iterative" (default) or "segment": every C domain (CH1, CH2,
+    CH3, CL, ...) is aligned separately to the IMGT C domain database and the result has an entry for every V and every C
+    domain (domain_type "V" / "C"), see the README. None: one whole C gene per V domain (the previous behaviour).
 
     Returns:
     -----------
@@ -376,7 +376,7 @@ def get_or_create_multidomain_riot_aa(
     c_genes_organism: Optional[Organism] = None,
     params: AlignerParams = DEFAULT_ALIGNER_PARAMS,
     scheme_numbering_engine: SchemeNumberingEngine = SchemeNumberingEngine.SSW,
-    c_domain_aligner: Optional[CDomainAlignerType] = None,
+    c_domain_aligner: Optional[CDomainAlignerType] = CDomainAlignerType.ITERATIVE,
 ) -> MultidomainRiotNumberingAA:
     return create_multidomain_riot_aa(
         allowed_species=allowed_species,

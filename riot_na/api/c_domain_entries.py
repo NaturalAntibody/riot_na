@@ -103,9 +103,9 @@ def build_c_domain_entry(  # pylint: disable=too-many-arguments,too-many-locals
     entry.c_germline_start_aa = alignment.t_start + 1
     entry.c_germline_end_aa = alignment.t_end
 
-    if c_scheme == CScheme.IMGT and numberer is not None:
+    if c_scheme is not None and numberer is not None:
         numbering = numberer.number(
-            query[alignment.q_start : alignment.q_end], alignment.species, alignment.locus, domain.label
+            query[alignment.q_start : alignment.q_end], alignment.species, alignment.locus, domain.label, c_scheme
         )
         if numbering:
             residue_mapping, positional_mapping = numbering

@@ -139,12 +139,13 @@ def _write_or_print(
 )
 @click.option(
     "--c-domain-aligner",
-    type=EnumChoice(CDomainAlignerType),
+    type=click.Choice(["iterative", "segment", "none"], case_sensitive=False),
     default=None,
     help=(
-        "Align every C domain (CH1, CH2, CH3, CL, ...) separately to the IMGT C domain database and return an entry "
-        "for every V and C domain: iterative (best domain, mask, repeat) or segment (segment prefiltering). "
-        "Requires --multiple-domains, amino acid input only. IMGT numbering of human C domains with --c-scheme imgt."
+        "How constant regions are aligned with --multiple-domains (amino acid input): every C domain (CH1, CH2, CH3, "
+        "CL, ...) is aligned separately to the IMGT C domain database and an entry is returned for every V and C "
+        "domain. iterative (default): best domain, mask, repeat; segment: segment prefiltering; none: one whole C gene "
+        "per V domain. Numbering of human C domains with --c-scheme."
     ),
 )
 @click.option(
@@ -178,7 +179,7 @@ def run_riot(  # pylint: disable=too-many-arguments
     ncpu: int,
     extend_alignment: bool,
     multiple_domains: bool,
-    c_domain_aligner: Optional[CDomainAlignerType],
+    c_domain_aligner: Optional[str],
     v_gene: Optional[str],
     j_gene: Optional[str],
 ):
@@ -190,11 +191,16 @@ def run_riot(  # pylint: disable=too-many-arguments
         if multiple_domains:
             raise click.UsageError("--v-gene and --j-gene cannot be used with --multiple-domains.")
 
-    if c_domain_aligner:
-        if not multiple_domains:
-            raise click.UsageError("--c-domain-aligner requires --multiple-domains.")
-        if input_type != InputType.AA:
-            raise click.UsageError("--c-domain-aligner is supported only for amino acid sequences.")
+    if (
+        c_domain_aligner
+        and c_domain_aligner.lower() != "none"
+        and not (multiple_domains and input_type == InputType.AA)
+    ):
+        raise click.UsageError("--c-domain-aligner requires --multiple-domains and amino acid input.")
+    # C domains are aligned one by one by default in amino acid multidomain mode
+    c_domain_aligner_type = (
+        None if (c_domain_aligner or "").lower() == "none" else CDomainAlignerType(c_domain_aligner or "iterative")
+    )
 
     species_list = (species,) if species else None
     if input_file and input_file.exists():
@@ -216,7 +222,7 @@ def run_riot(  # pylint: disable=too-many-arguments
             c_scheme=c_scheme,
             c_genes_organism=c_genes_species,
             scheme_numbering_engine=scheme_numbering_engine,
-            c_domain_aligner=c_domain_aligner,
+            c_domain_aligner=c_domain_aligner_type,
         )
         end = time.perf_counter()
         elapsed_time = end - start
@@ -261,7 +267,7 @@ def run_riot(  # pylint: disable=too-many-arguments
                     db_dir=GENE_DB_DIR,
                     c_genes_organism=c_genes_species,
                     scheme_numbering_engine=scheme_numbering_engine,
-                    c_domain_aligner=c_domain_aligner,
+                    c_domain_aligner=c_domain_aligner_type,
                 ).run_on_sequence(
                     header="-",
                     query_sequence=sequence,
