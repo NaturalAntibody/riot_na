@@ -505,6 +505,17 @@ Single domain and multidomain numbering are separate since 6.0, `return_all_doma
 RIOT uses OGRDB as a primary source of germline alleles. Database version as of 22.01.2024 was used.
 C genes are imported from igblast FTP site fhttps://ftp.ncbi.nih.gov/blast/executables/igblast/release/database/ncbi_human_c_genes.tar
 
+### IMGT database
+`riot_na/databases/imgt_db` contains V, J, D and C gene records of human, mouse and alpaca from IMGT®, the international
+ImMunoGeneTics information system® (https://www.imgt.org; IMGT/GENE-DB reference sequences, F+ORF+in-frame P alleles,
+amino acid and nucleotide, with IMGT gaps). The records are kept exactly as IMGT publishes them; the release is in
+`riot_na/databases/imgt_db/RELEASE.txt`. The C domain targets used for per-domain alignment
+(`<species>/c_domains.tsv`) are built from these records (identical sequences merged, names kept). Use of this data is
+subject to the IMGT terms of use and requires citing IMGT (Lefranc M.-P. et al., Nucleic Acids Res., the IMGT
+publications listed at https://www.imgt.org/about/referencesIMGT.php). IMGT is used and credited here to satisfy the
+IMGT licence. The IMGT unique numbering and the C-DOMAIN numbering tables (Hu_IGHG, Hu_IGK, Hu_IGL) referenced above
+are likewise IMGT's.
+
 
 ## Data format
 
