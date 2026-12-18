@@ -124,7 +124,8 @@ Open point: thresholds (copied from `c_aa`) still need recalibration with the sm
   - `c_domain_segments`: C segments partition the rest of the query (residues between domains, e.g. hinge, belong to the
     following domain; the last domain of a run ends at the next V segment; a leading C domain starts at residue 1);
   - `build_c_domain_entry`: `c_call` = names joined with `,`, `c_*` alignment fields relative to the entry sequence.
-- IMGT numbering per domain (`riot_na/schemes/c_domain_numbering.py`, `CDomainNumberer`, human only): the domain is
+- IMGT numbering per domain (`riot_na/schemes/c_domain_numbering.py`, `CDomainNumberer`): EU/Kabat on the human reference genes (human only), IMGT for all species on the IMGT targets (§14). The
+  EU/Kabat path: the domain is
   aligned (SSW, `c_domain_aa` scoring) to the domain slice of the reference gene (IGHG1: CH1, H-CH2, CH2, CH3; IGKC;
   IGLC1; CH3-CHS/CH4/CH4-CHS use the CH3 slice), placed with the whole gene IMGT mapping via `c_scheme_alignment`
   and `produce_c_numbering`. Check: for IGHG1-4, IGKC, IGLC1-3 the per-domain numbering equals the whole gene numbering
@@ -221,3 +222,11 @@ residue is its column (`riot_na/schemes/imgt_gapped.py`, `decode_gapped(gapped, 
   agreed for 0.93 (human) / 0.88 (mouse) / 0.88 (alpaca) of residues, worst IGHD CH3 0.58, IGHM CH1/CH2 0.61 - the earlier
   "coverage / C23&C104" metrics overstated it. Trained on the gapped rows: in-sample 0.998 / 0.997 / 0.951; **leave-one-species-out**
   (train on the other two species) 0.983 / 0.950 / 0.939. Other emission strengths (8, 16, 40) or background pseudocounts were not better.
+
+## 14. SSW IMGT numbering for all species (scheme mappings from the gapped strings)
+
+`scheme_mappings/<species>/imgt/c_domain_scheme_mapping.csv` (human 104, mouse 75, alpaca 21 domain targets; `gene_id,label,sequence,scheme_cigar`)
+generated from the decoded IMGT gapped strings (`notebooks/data_processing/c_domain_scheme_mappings.py`). `CDomainNumberer` aligns a domain
+to the targets of its species and domain type and numbers it with the cigar of the best (`_number_by_targets`). Agreement with the gapped
+numbering with the target's own record removed: 0.989 human, 0.989 mouse; alpaca 0.868 (one record per gene). Details and the worst case
+(whole gene removed): docs/c_multidomain_numbering_state.md 4b/4c. EU/Kabat remain human only.

@@ -332,8 +332,10 @@ riot_na -s EVQLVESGGGLVQPGGSLRLSCAAS... --input-type aa --scheme-numbering-engin
   too, if it falls inside the domain window found by the germline alignment.
 With C domains aligned one by one (multidomain AA mode), `profile` also numbers every IMGT C domain with a profile HMM of its
 domain type (CH1, CH2, CH3, CL; `riot_na/schemes/profile/c_domain_model.py`). It numbers divergent isotypes (IGHA, IGHD,
-IGHE, IGHM) and non-human domains (mouse, alpaca) that the reference-gene alignment of the `ssw` engine only partly
-numbers; EU and Kabat C numbering stay on the reference-gene mapping.
+IGHE, IGHM) and non-human domains (mouse, alpaca) without relying on a close target. The `ssw` engine numbers IMGT C domains of all
+species by aligning them to the IMGT domain targets of the species (the IMGT numbering of every target comes from the IMGT
+gapped strings, `scheme_mappings/<species>/imgt/c_domain_scheme_mapping.csv`). EU and Kabat C numbering are defined on human
+sequences and stay on the human reference-gene mapping.
 
 Both engines use the V/J/C germline alignments found by SSW (germline calls, species, locus, identity and the constant
 region numbering do not depend on the engine); they differ in the scheme positions given to the residues of the

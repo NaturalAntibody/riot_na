@@ -79,3 +79,23 @@ def decode_gapped(gapped: str, label: str) -> Optional[GappedDomain]:
         if len(columns) <= len(slots)
     ]
     return next((d for d in fitting if d.conserved_cysteines()), fitting[0] if fitting else None)
+
+
+def numbered_part(decoded: GappedDomain) -> tuple[str, str]:
+    """
+    Sequence of the residues of a decoded domain on IMGT positions 1-128 (insertions included; the hinge in front of
+    the domain and the CHS tail 129+ are left out) and the scheme cigar over the 95 positions of
+    IMGT_C_DOMAIN_POSITIONS: M residue on a position, D position without a residue, I residue on an insertion slot
+    (1.x, 15.x, 45.x, 84.x, 85.x, 96.x; absent insertion slots are skipped). Same convention as the cigars of
+    scheme_mappings/<species>/<c_scheme>/c_scheme_mapping.csv.
+    """
+    residues = decoded.mapping
+    sequence, cigar = [], []
+    for slot in IMGT_GAPPED_SLOTS:
+        insertion = "." in slot
+        if slot in residues:
+            sequence.append(residues[slot])
+            cigar.append("I" if insertion else "M")
+        elif not insertion:
+            cigar.append("D")
+    return "".join(sequence), "".join(cigar)

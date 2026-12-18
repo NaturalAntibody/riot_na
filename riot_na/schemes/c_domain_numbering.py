@@ -1,11 +1,16 @@
 """
 Numbering (IMGT, EU or Kabat) of a single C domain (CH1, H-CH2, CH2, CH3, CH4, CL) found by the C domain aligner.
 
-The domain is aligned to the matching domain of a reference gene that has an IMGT scheme mapping (human IGHG1 for
-heavy chain domains, IGKC and IGLC1 for light chains; the same positions the whole gene numbering assigns to other
-isotypes, see README, "Constant region numbering"). The alignment to the domain slice of the reference gene is placed on
-the scheme with the whole gene mapping, so numbering is identical to numbering the whole constant region. Only human
-domains have a reference (no mappings of other species exist), others are not numbered.
+IMGT, all species (human, mouse, alpaca): the domain is aligned to the IMGT C domain targets of its species and domain type
+(the targets of c_domains.tsv that have a scheme mapping, scheme_mappings/<species>/imgt/c_domain_scheme_mapping.csv, built
+from the IMGT gapped strings) and placed on the IMGT C-DOMAIN positions with the cigar of the best target. A domain of any
+isotype is therefore numbered on a domain of its own isotype.
+
+EU and Kabat (human only; defined on human sequences): the domain is aligned to the matching domain of a reference gene
+that has such a scheme mapping (human IGHG1 for heavy chain domains, IGKC and IGLC1 for light chains; the same positions the
+whole gene numbering assigns to other isotypes, see README, "Constant region numbering"). The alignment to the domain slice
+of the reference gene is placed on the scheme with the whole gene mapping, so numbering is identical to numbering the whole
+constant region. Other species are not numbered in these schemes.
 """
 
 import csv
@@ -20,19 +25,24 @@ from riot_na.common.fasta import parse_fasta
 from riot_na.config import GENE_DB_DIR
 from riot_na.data.model import (
     AlignmentEntryAA,
+    AlignmentString,
     ChainType,
     CScheme,
     GeneAA,
     Locus,
     Organism,
 )
-from riot_na.schemes.profile.c_domain_model import number_with_profile
+from riot_na.data.scheme_definitions import IMGT_C_DOMAIN_POSITIONS
+from riot_na.schemes.profile.c_domain_model import DOMAIN_OF_LABEL, number_with_profile
 from riot_na.schemes.scheme_alignment import (
     SchemeAligner,
     c_scheme_alignment,
+    fix_imgt_c_numbering,
     get_lower_hinge_anchors,
     get_positional_scheme_mapping,
+    get_scheme_residue_mapping,
     produce_c_numbering,
+    produce_numbering,
 )
 
 REFERENCE_GENES = {Locus.IGH: "IGHG1", Locus.IGK: "IGKC", Locus.IGL: "IGLC1"}
@@ -90,6 +100,34 @@ def _reference_domains(db_dir: Path) -> dict[tuple[Locus, str], ReferenceDomain]
     return result
 
 
+@dataclass(frozen=True)
+class MappedTarget:
+    """C domain target with its IMGT scheme cigar (c_domain_scheme_mapping.csv)."""
+
+    gene_id: str
+    domain: str  # CH1, CH2, CH3 or CL: prefix of the IMGT positions
+    sequence: str
+    cigar: str
+
+
+@cache
+def _mapped_targets(db_dir: Path, species: Organism) -> dict[tuple[Locus, str], list[MappedTarget]]:
+    """IMGT mapped targets of a species by locus and domain (CH1, CH2, CH3, CL); empty if it has no mapping file."""
+    path = db_dir / "scheme_mappings" / species.value / CScheme.IMGT.value / "c_domain_scheme_mapping.csv"
+    targets: dict[tuple[Locus, str], list[MappedTarget]] = {}
+    if not path.exists():
+        return targets
+    with path.open(encoding="utf-8") as handle:
+        for row in csv.DictReader(handle):
+            domain = DOMAIN_OF_LABEL.get(row["label"])
+            if domain is not None:
+                locus = Locus[row["gene_id"][:3]]
+                targets.setdefault((locus, domain), []).append(
+                    MappedTarget(row["gene_id"], domain, row["sequence"], row["scheme_cigar"])
+                )
+    return targets
+
+
 class CDomainNumberer:
     """IMGT numbering of single C domains on the reference gene domains."""
 
@@ -103,6 +141,8 @@ class CDomainNumberer:
         """use_profile: number IMGT C domains with the profile HMMs (riot_na.schemes.profile.c_domain_model)."""
         self.scheme_aligner = scheme_aligner
         self.use_profile = use_profile
+        self._params = params
+        self._target_aligners: dict[tuple[Organism, Locus, str], Optional[GeneAlignerAA]] = {}
         self.db_dir = Path(db_dir)
         gene_params = params.c_domain_aa
         # reference domain slices are aligned directly (align_to_genes), without prefiltering and thresholds
@@ -138,11 +178,17 @@ class CDomainNumberer:
         has no reference, is not alignable to it, or the scheme has no mapping for it.
 
         IMGT with the profile engine: the profile HMM of the domain type decodes the whole query (residues around the
-        domain are free flanks), for any species. Otherwise (SSW engine, EU and Kabat): the aligned part is aligned to
-        the reference gene domain, human domains only (no mappings of other species exist).
+        domain are free flanks), for any species. IMGT with the SSW engine: the aligned part is aligned to the IMGT
+        targets of the species and domain type (any species with a mapping file). EU and Kabat: aligned to the human
+        reference gene domain, human domains only.
         """
         if self.use_profile and c_scheme == CScheme.IMGT:
             return number_with_profile(query, label, self.db_dir)
+        if c_scheme == CScheme.IMGT:
+            numbered = self._number_by_targets(query[aligned[0] : aligned[1]], species, locus, label)
+            if numbered is None:
+                return None
+            return numbered[0], {position + aligned[0]: key for position, key in numbered[1].items()}
         numbered = self._number_by_reference(query[aligned[0] : aligned[1]], species, locus, label, c_scheme)
         if numbered is None:
             return None
@@ -187,6 +233,47 @@ class CDomainNumberer:
             )
         scheme_alignment = c_scheme_alignment(alignment_entry, mapping, c_scheme, 0, anchors)
         residue_mapping = produce_c_numbering(domain_query, scheme_alignment, c_scheme, chain_type)
+        if not residue_mapping:
+            return None
+        return residue_mapping, get_positional_scheme_mapping(residue_mapping, scheme_alignment.q_start)
+
+    def _target_aligner(self, species: Organism, locus: Locus, domain: str) -> Optional[GeneAlignerAA]:
+        key = (species, locus, domain)
+        if key not in self._target_aligners:
+            targets = _mapped_targets(self.db_dir, species).get((locus, domain))
+            if not targets:
+                self._target_aligners[key] = None
+            else:
+                gene_params = self._params.c_domain_aa
+                genes = [GeneAA(name=t.gene_id, species=species, locus=locus, sequence=t.sequence) for t in targets]
+                self._target_aligners[key] = GeneAlignerAA(
+                    genes,
+                    kmer_size=gene_params.prefiltering.kmer_size,
+                    distance_threshold=gene_params.prefiltering.distance_threshold,
+                    top_n=gene_params.prefiltering.top_n,
+                    modulo_n=gene_params.prefiltering.modulo_n,
+                    ssw_params=gene_params.aligner,
+                )
+        return self._target_aligners[key]
+
+    def _number_by_targets(
+        self, domain_query: str, species: Organism, locus: Locus, label: str
+    ) -> Optional[tuple[dict[str, str], dict[int, str]]]:
+        """IMGT numbering from the alignment to the best scoring IMGT target of the domain type, positions relative to domain_query."""
+        domain = DOMAIN_OF_LABEL.get(label)
+        aligner = self._target_aligner(species, locus, domain) if domain else None
+        if domain is None or aligner is None:
+            return None
+        targets = {t.gene_id: t for t in _mapped_targets(self.db_dir, species)[(locus, domain)]}
+        alignments = aligner.align_to_genes(domain_query, list(targets))
+        if not alignments:
+            return None
+        best = max(alignments, key=lambda a: a.alignment_score or 0)
+        target = targets[best.target_id.split("|")[-1]]
+        scheme_alignment = c_scheme_alignment(best, AlignmentString(target.cigar), CScheme.IMGT)
+        positions = [f"{domain}_{position}" for position in IMGT_C_DOMAIN_POSITIONS]
+        numbering = produce_numbering(domain_query, scheme_alignment.alignment_str, scheme_alignment.q_start)
+        residue_mapping = get_scheme_residue_mapping(fix_imgt_c_numbering(numbering, positions), positions)
         if not residue_mapping:
             return None
         return residue_mapping, get_positional_scheme_mapping(residue_mapping, scheme_alignment.q_start)

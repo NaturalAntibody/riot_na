@@ -100,7 +100,7 @@ used for tuning are not in the repo.
   but clips ends, misses truncated CH2 (andecaliximab), fragments CH3 with a 20-residue insertion, merges duplicated CH2
   (abituzumab); its segment settings are borrowed from V (§11 of implementation.md).
 - Numbering SSW way: domain aligned to a human reference domain slice (IGHG1 CH1/H-CH2/CH2/CH3, IGKC, IGLC1; CH3-CHS/CH4/CH4-CHS
-  use CH3) and placed with the whole-gene scheme mapping -> works for IMGT, EU, Kabat, **human only**. Equals whole-gene
+  use CH3) and placed with the whole-gene scheme mapping -> works for IMGT, EU, Kabat, **human only**. (IMGT: replaced, for all species, by alignment to the species' IMGT targets, see 4c; the reference-gene path remains for EU and Kabat.) Equals whole-gene
   numbering for IGHG1-4/IGKC/IGLC1-3 (<= 3 residues differ: IGHG2 hinge-adjacent 1.3-1.5, IGHG4 CH3_125).
 - Numbering HMM way: IMGT scheme only; every species/isotype; window = segment, residues before the domain are flank.
   A domain whose conserved cysteines IMGT 23 and 104 are not numbered as such gets **no** numbering.
@@ -116,11 +116,10 @@ used for tuning are not in the repo.
 4. **Identical genes share one target** (names list); `c_call` is the names common to the domain targets, joined by `,`
    (the id separator is `|` which prefiltering splits on; hence `GeneAA.names`). Isoform consistency across domains
    (e.g. CH1 says IGHG1, CH3 says IGHG3) is not checked/reported.
-5. **Numbering of C domains is human only for SSW/EU/Kabat**; mouse and alpaca have no whole-gene mapping, so only the profile
-   engine (IMGT) numbers them. EU/Kabat are not available through the profile engine, and EU/Kabat are defined on human
-   sequences only (a mouse/alpaca mapping could only be derived from a human reference, approximately).
-   The IMGT numbering of every target (all species) IS available: the `gapped` column, decoded by
-   `riot_na/schemes/imgt_gapped.py` (implementation.md §13). It is used as HMM training data and as ground truth.
+5. **EU and Kabat C numbering are human only** (defined on human sequences; the whole-gene tables exist for IGHG1-4, IGKC, IGLC only).
+   IMGT numbering works for all three species on both engines: SSW (alignment to the species' IMGT targets, 4c) and HMM. A
+   mouse/alpaca EU/Kabat numbering could only be derived through the human homolog (target IMGT position -> human reference
+   position -> EU/Kabat), approximately; not done.
 6. **Divergent isotype ends (SSW):** coverage lower for IGHE CH2 (67/107), IGHD CH3 (69/108), IGHM CH2 (94/112); over 115 human
    targets: numbered 0.95, C23 0.93, C104 0.92. Profile engine: 0.95-0.99.
 7. **HMM rows = IMGT gapped numbering of the targets** (CH1 49, CH2 57, CH3 75, CL 19 unique rows). Residue label agreement with
@@ -214,13 +213,45 @@ Notes:
 | HMM, leave-one-species-out | 0.983 | 0.950 | 0.939 |
 | **SSW** reference alignment to human IGHG1 / IGKC / IGLC1 (numbering gate for species disabled for this test) | 0.917 | 0.812 | 0.847 |
 
-SSW per-domain: median 1.0 for human (27 of 104 domains < 0.9: the divergent isotypes IGHM/IGHD/IGHE/IGHA, e.g. IGHD CH3 0.52,
-IGHM CH3 0.57, IGHE CH2 0.41), median 0.82 for mouse (41 of 75 < 0.9; mouse IGHM CH2 0.27, IGHE CH2 0.40, IGHM CH1 0.44),
-0.83 for alpaca (11 of 21). Currently `CDomainNumberer` does **not** number non-human domains by SSW at all
-(`species != HOMO_SAPIENS` -> None); the test above bypassed that gate and applied the human mappings with the domain aligned to
-the human reference domain. **Conclusion: SSW-based numbering is not accurate enough to be the default for non-human C domains**
-(18-19 % of residues mislabelled for mouse/alpaca, and 8 % even for human non-IgG isotypes); the profile HMM is. Open decision:
-use the HMM for non-human domains (and divergent human isotypes) also with `scheme_numbering_engine="ssw"` in IMGT scheme.
+SSW per-domain (reference-gene variant): median 1.0 for human (27 of 104 domains < 0.9: the divergent isotypes IGHM/IGHD/IGHE/IGHA,
+e.g. IGHD CH3 0.52, IGHM CH3 0.57, IGHE CH2 0.41), median 0.82 for mouse (41 of 75 < 0.9; mouse IGHM CH2 0.27, IGHE CH2 0.40, IGHM CH1 0.44),
+0.83 for alpaca (11 of 21). That is why SSW numbering of non-human domains against the human reference was not enabled.
+
+### SSW numbering on the IMGT targets of the species (implemented, all species, IMGT scheme) - see section 4c
+Instead of the human reference the domain is aligned to all IMGT targets of its species and domain type and numbered with the
+cigar of the best one (`scheme_mappings/<species>/imgt/c_domain_scheme_mapping.csv`). Label agreement with the gapped truth,
+each target numbered with a part of the target set removed:
+
+| Targets removed | human (104) | mouse (75) | alpaca (21) |
+|---|---|---|---|
+| none (the target itself is present: not informative) | 0.999 | 1.000 | 0.997 |
+| only the record itself (other alleles / genes remain) | 0.989 | 0.989 | 0.868 (one record per gene: = next row) |
+| all records of the same gene and domain (new isotype / gene, worst case) | 0.912 | 0.815 | 0.868 |
+
+The worst case includes IGKC, where removing the gene removes the only light chain kappa target (agreement 0 for those
+records), so it is dominated by genes without any homologue left. For queries of known genes (alleles, therapeutics with
+human/mouse constant regions) the second row is the relevant one. The HMM numbers such domains at 0.98 / 0.95 / 0.94 when a
+whole species is held out (and does not depend on a close target).
+
+## 4c. SSW numbering of C domains in IMGT, all species (implemented)
+
+* Data: `riot_na/databases/scheme_mappings/<species>/imgt/c_domain_scheme_mapping.csv` (human 104, mouse 75, alpaca 21 rows; columns
+  `gene_id,label,sequence,scheme_cigar`), built by `python -m notebooks.data_processing.c_domain_scheme_mappings` from the IMGT gapped
+  strings (`imgt_gapped.numbered_part`). Cigar over the 95 positions (M/D/I, convention of `c_scheme_mapping.csv`); `sequence` = residues
+  on positions <= 128 (hinge in front of H-CH2 and CHS tail left out, i.e. CHS 129+ and IGHA/IGHD hinge residues are not numbered).
+  Only records that pass the cysteine test are written (the 22 excluded ones in 4b).
+* Code: `CDomainNumberer._number_by_targets` (`riot_na/schemes/c_domain_numbering.py`): SSW (`c_domain_aa` scoring, no
+  thresholds) of the domain's aligned part against all targets of its species/locus/domain type (CH1, CH2 incl. H-CH2, CH3 incl.
+  CH3-CHS/CH4/CH4-CHS, CL), best score wins, `c_scheme_alignment` + `produce_numbering` + `fix_imgt_c_numbering`.
+* Used for `c_scheme=IMGT` with the `ssw` engine, any species. `profile` engine: HMM. EU/Kabat: human reference-gene path, other species
+  not numbered (None).
+* Behaviour changes vs before: human IMGT per-domain numbering now comes from the gapped strings, so it follows them where they differ from
+  the whole-gene tables (4b table); non-human domains get IMGT numbering with the SSW engine too.
+* Tests: `test_c_domain_scheme_mapping_files`, `test_ssw_numbering_of_domains_not_in_the_targets` (every 3rd target removed from the target
+  set, > 0.97 agreement human and mouse), `test_profile_numbering_through_the_api_numbers_non_human_c_domains`.
+* Limits: one record per alpaca gene (no allele neighbours: a new alpaca gene is numbered at ~0.87); whole genes (legacy mode,
+  `c_domain_aligner=None`) still only have human mappings; a domain whose best target is distant (new isotype) is numbered less well
+  than by the HMM.
 
 ## 5. Suggested next steps (PLAN.md TODO order)
 

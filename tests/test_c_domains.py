@@ -17,9 +17,9 @@ from riot_na.api.multidomain_riot_numbering import (
 from riot_na.api.riot_numbering import get_or_create_riot_aa
 from riot_na.common.fasta import parse_fasta
 from riot_na.config import GENE_DB_DIR
-from riot_na.data.model import CDomainAlignerType, CScheme, Organism, Scheme
+from riot_na.data.model import CDomainAlignerType, CScheme, Locus, Organism, Scheme
 from riot_na.schemes.c_domain_numbering import CDomainNumberer
-from riot_na.schemes.imgt_gapped import decode_gapped
+from riot_na.schemes.imgt_gapped import decode_gapped, numbered_part
 from riot_na.schemes.profile.c_domain_model import (
     DOMAIN_OF_LABEL,
     NumberedRow,
@@ -369,9 +369,14 @@ def test_profile_numbering_through_the_api_numbers_non_human_c_domains():
     c_entry = [e for e in entries if e.domain_type == "C"][0]
     assert c_entry.locus_species == "mouse" and c_entry.c_numbering_scheme == "imgt"
     assert len(c_entry.c_scheme_residue_mapping) > 0.9 * len(mouse_ch1)
-    # the SSW engine has no mappings of mouse C genes
-    ssw_entries = get_or_create_multidomain_riot_aa().run_on_sequence("x", query, Scheme.IMGT, c_scheme=CScheme.IMGT)
-    assert not [e for e in ssw_entries if e.domain_type == "C"][0].c_scheme_residue_mapping
+    # the SSW engine numbers it on the IMGT targets of the mouse; EU is defined on human sequences only
+    ssw = get_or_create_multidomain_riot_aa()
+    ssw_entries = ssw.run_on_sequence("x", query, Scheme.IMGT, c_scheme=CScheme.IMGT)
+    assert [e for e in ssw_entries if e.domain_type == "C"][
+        0
+    ].c_scheme_residue_mapping == c_entry.c_scheme_residue_mapping
+    eu_entries = ssw.run_on_sequence("x", query, Scheme.IMGT, c_scheme=CScheme.EU)
+    assert not [e for e in eu_entries if e.domain_type == "C"][0].c_scheme_residue_mapping
 
 
 def test_profile_rows_cover_all_positions():
@@ -452,3 +457,57 @@ def test_profile_agrees_with_imgt_numbering_of_held_out_species():
             agree += sum(numbered.get(k) == v for k, v in truth.items())
             total += len(truth)
         assert agree / total > 0.9, (held_out, agree / total)
+
+
+# --- SSW numbering of C domains on the IMGT targets of their species (scheme_mappings/<species>/imgt/c_domain_scheme_mapping.csv)
+
+
+@pytest.mark.parametrize("species", ["human", "mouse", "alpaca"])
+def test_c_domain_scheme_mapping_files(species: str):
+    path = GENE_DB_DIR / "scheme_mappings" / species / "imgt" / "c_domain_scheme_mapping.csv"
+    with path.open(encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    assert len(rows) > 15
+    for row in rows:
+        cigar = row["scheme_cigar"]
+        assert cigar.count("M") + cigar.count("D") == 95, row["gene_id"]
+        assert cigar.count("M") + cigar.count("I") == len(row["sequence"]), row["gene_id"]
+
+
+@pytest.mark.parametrize("species", ["human", "mouse"])
+def test_ssw_numbering_of_domains_not_in_the_targets(species: str, monkeypatch: pytest.MonkeyPatch):
+    """
+    Every third domain target is numbered with its own sequence removed from the target set (other alleles and genes of
+    the species remain): the numbering is that of the IMGT gapped string for >= 97 % of residues.
+    """
+    import riot_na.schemes.c_domain_numbering as module  # pylint: disable=import-outside-toplevel
+
+    organism = {"human": Organism.HOMO_SAPIENS, "mouse": Organism.MUS_MUSCULUS}[species]
+    full = module._mapped_targets  # pylint: disable=protected-access
+    records = [r for r in _domain_records(species) if r["label"] in DOMAIN_OF_LABEL][::3]
+    agree = total = 0
+    for record in records:
+        decoded = decode_gapped(record["gapped"], record["label"])
+        assert decoded is not None
+        if not decoded.conserved_cysteines():
+            continue
+        own = numbered_part(decoded)[0]
+        monkeypatch.setattr(
+            module,
+            "_mapped_targets",
+            lambda db_dir, sp, own=own: {k: [t for t in v if t.sequence != own] for k, v in full(db_dir, sp).items()},
+        )
+        domain = DOMAIN_OF_LABEL[record["label"]]
+        numbered = CDomainNumberer(SchemeAligner()).number(
+            record["sequence"],
+            (0, len(record["sequence"])),
+            organism,
+            Locus[record["locus"]],
+            record["label"],
+            CScheme.IMGT,
+        )
+        assert numbered is not None
+        truth = {f"{domain}_{p}": r for p, r in decoded.residues if int(p.split(".")[0]) <= 128}
+        agree += sum(numbered[0].get(k) == v for k, v in truth.items())
+        total += len(truth)
+    assert agree / total > 0.97, agree / total
