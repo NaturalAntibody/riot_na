@@ -2,10 +2,10 @@
 Profile HMMs of the IMGT C-DOMAIN numbering (CH1, CH2, CH3, CL), decoded with the glocal Viterbi of the V domain models.
 
 A model is a linear Plan7-like chain over the 95 positions of IMGT_C_DOMAIN_POSITIONS (match, delete and insert states
-after every position and before the first one), built from IMGT numbered domains: the whole gene IMGT scheme mappings
-of the C germlines that have one (human IGHG1-4 for CH1, CH2, CH3; IGKC and IGLC1-7 for CL) and, optionally, further
-domains numbered by the model itself (``expand_rows``: iterated, accepted only if the conserved cysteines C23 and C104
-are numbered as such). The decoded alignment string is in the scheme space of produce_numbering (M / D / I, N before a
+after every position and before the first one), built from the IMGT numbering of all IMGT domain targets of human, mouse and
+alpaca (the IMGT gapped strings, decoded by riot_na.schemes.imgt_gapped; ``gapped_rows``). Without the stored rows file
+the model falls back to the whole gene IMGT scheme mappings of the human C germlines that have one (IGHG1-4, IGKC, IGLC).
+The decoded alignment string is in the scheme space of produce_numbering (M / D / I, N before a
 truncated start) and is turned into residue labels with fix_imgt_c_numbering, like the C scheme alignments.
 
 Query residues before the domain and after it are free flanks, a domain truncated at the start or end can only be
@@ -30,6 +30,7 @@ from riot_na.data.scheme_definitions import (
     IMGT_C_POSITIONS_LIGHT,
 )
 from riot_na.data.scheme_mapping_facade import CSchemeMappingFacade
+from riot_na.schemes.imgt_gapped import IMGT_GAPPED_SLOTS, GappedDomain, decode_gapped
 from riot_na.schemes.profile.estimation import (
     ALPHABET,
     emission_probabilities,
@@ -363,40 +364,6 @@ def row_of(result: ViterbiResult, query: str) -> NumberedRow:
     return NumberedRow(ops, query[result.q_start : result.q_end])
 
 
-def expand_rows(
-    domain: str,
-    rows: Sequence[NumberedRow],
-    candidates: Sequence[str],
-    params: ProfileParams = C_DOMAIN_PARAMS,
-    rounds: int = 2,
-    min_coverage: float = 0.85,
-) -> list[NumberedRow]:
-    """
-    Add candidate domain sequences numbered by the model itself to the rows: iterated, a candidate is accepted if
-    its conserved cysteines (IMGT 23 and 104) are numbered as such and the alignment spans at least min_coverage of the
-    sequence with whole 95 positions covered (no truncated start / end).
-    """
-    accepted = list(rows)
-    seen = {row.residues for row in accepted}
-    for _ in range(rounds):
-        model = build_c_domain_model(accepted, params)
-        added = False
-        for sequence in candidates:
-            if sequence in seen:
-                continue
-            result = viterbi(model, sequence)
-            mapping = residue_mapping_of(domain, sequence, result)
-            covered = (result.q_end - result.q_start) / len(sequence)
-            if covered < min_coverage or "N" in result.alignment_str or not conserved_cysteines_found(domain, mapping):
-                continue
-            accepted.append(row_of(result, sequence))
-            seen.add(sequence)
-            added = True
-        if not added:
-            break
-    return accepted
-
-
 ROWS_FILENAME = "c_domain_profile_rows.tsv"
 DOMAIN_OF_LABEL = {
     "CH1": "CH1",
@@ -410,31 +377,51 @@ DOMAIN_OF_LABEL = {
 }
 
 
-def candidate_sequences(db_dir: Path = GENE_DB_DIR, min_length: int = 90) -> dict[str, list[str]]:
-    """Unique domain target sequences of all species of the IMGT C domain database, by model domain."""
+def row_of_gapped(decoded: GappedDomain) -> NumberedRow:
+    """Numbered row of a decoded IMGT gapped string: M / I per residue, D per absent standard position."""
+    residues = decoded.mapping
+    ops, domain_residues = [], []
+    for slot in IMGT_GAPPED_SLOTS:
+        insertion = "." in slot
+        if slot in residues:
+            ops.append("I" if insertion else "M")
+            domain_residues.append(residues[slot])
+        elif not insertion:
+            ops.append("D")
+    return NumberedRow("".join(ops), "".join(domain_residues))
+
+
+def gapped_rows(db_dir: Path = GENE_DB_DIR) -> dict[str, list[NumberedRow]]:
+    """
+    Unique rows by model domain from the IMGT gapped strings of all IMGT domain targets (all species) whose conserved
+    cysteines (IMGT 23 and 104) are in place and that have all 95 positions (no partial records).
+    """
     import csv  # pylint: disable=import-outside-toplevel
 
-    result: dict[str, list[str]] = {domain: [] for domain in C_DOMAINS}
+    result: dict[str, list[NumberedRow]] = {domain: [] for domain in C_DOMAINS}
     for path in sorted((db_dir / "imgt_db").glob("*/c_domains.tsv")):
         with path.open(encoding="utf-8") as handle:
-            for row in csv.DictReader(handle, delimiter="\t"):
-                domain = DOMAIN_OF_LABEL.get(row["label"])
-                if domain and len(row["sequence"]) >= min_length and row["sequence"] not in result[domain]:
-                    result[domain].append(row["sequence"])
+            for record in csv.DictReader(handle, delimiter="\t"):
+                domain = DOMAIN_OF_LABEL.get(record["label"])
+                decoded = decode_gapped(record["gapped"], record["label"]) if domain else None
+                if domain is None or decoded is None or not decoded.conserved_cysteines():
+                    continue
+                row = row_of_gapped(decoded)
+                if row.ops.count("M") + row.ops.count("D") == N_POSITIONS and row not in result[domain]:
+                    result[domain].append(row)
     return result
 
 
 def build_rows_file(db_dir: Path = GENE_DB_DIR) -> Path:
-    """Numbered rows of the models (reference germlines expanded with the IMGT domain targets) -> ROWS_FILENAME."""
+    """Numbered rows of the models (the IMGT numbering of all IMGT domain targets, `gapped_rows`) -> ROWS_FILENAME."""
     import csv  # pylint: disable=import-outside-toplevel
 
-    candidates = candidate_sequences(db_dir)
     path = db_dir / "imgt_db" / ROWS_FILENAME
     with path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle, delimiter="\t")
         writer.writerow(["domain", "ops", "residues"])
-        for domain, rows in reference_rows(db_dir).items():
-            for row in expand_rows(domain, rows, candidates[domain]):
+        for domain, rows in gapped_rows(db_dir).items():
+            for row in rows:
                 writer.writerow([domain, row.ops, row.residues])
     return path
 

@@ -1,7 +1,7 @@
 """Rebuild the numbered rows of the C domain profile HMMs (riot_na/databases/imgt_db/c_domain_profile_rows.tsv).
 
-Reference rows are the IMGT numbered human C germlines (whole gene scheme mappings), expanded with the IMGT C domain
-targets of all species that the model numbers with the conserved cysteines (IMGT 23 and 104) in place.
+Rows are the IMGT numbering of the IMGT C domain targets of all species (decoded gapped strings of c_domains.tsv) that
+have the conserved cysteines (IMGT 23 and 104) in place and all 95 positions.
 Run after rebuilding c_domains.tsv: ``poetry run python -m notebooks.data_processing.c_domain_profiles``
 """
 

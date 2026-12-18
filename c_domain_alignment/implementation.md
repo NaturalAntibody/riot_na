@@ -194,12 +194,30 @@ API segment: hinge/linker in front is free flank) with Viterbi; EU/Kabat and the
 alignment. Works for every species and isotype (no whole-gene mapping needed). Domains whose conserved cysteines IMGT 23
 and 104 are not numbered as such get no numbering.
 
-* Rows: reference germlines (10 human genes with scheme mappings, split into domains) expanded with all IMGT domain targets
-  (human, mouse, alpaca; `expand_rows`, 2 rounds, 0.85 coverage) -> `databases/imgt_db/c_domain_profile_rows.tsv`;
-  rebuild with `python -m notebooks.data_processing.c_domain_profiles`.
+* Rows: the IMGT numbering of all IMGT domain targets (human, mouse, alpaca) read from the IMGT gapped strings
+  (`riot_na/schemes/imgt_gapped.py`, see §13) -> `databases/imgt_db/c_domain_profile_rows.tsv` (CH1 49, CH2 57, CH3 75, CL 19);
+  rebuild with `python -m notebooks.data_processing.c_domain_profiles`. (First version: 10 human germline rows self-trained
+  with `expand_rows`; replaced, its cysteine metric was in-sample and hid label errors, see §13.)
 * Parameters (`C_DOMAIN_PARAMS`) tuned on all domain targets: weak emissions (strength 4; strong emissions make a truncated
   or empty alignment of divergent isotypes cheaper than a full one), costly truncation, 1 nat per flank residue, insertions
   extend with probability <= 0.2 (otherwise a 62 aa IGHG3 hinge is absorbed as an insertion), no insert state after position 1.
 * Result over 211 domain targets of 3 species: 0.95-0.99 of residues numbered; C23&C104 in place in 1.00 (expanded rows;
   reference rows alone 0.85 for divergent human isotypes). Divergent isotypes (IGHA/D/E/M) numbered 0.95 vs ~0.6-0.85 SSW.
 * Per-domain numbering equals the whole-gene mapping for IGHG1-4/IGKC/IGLC1-3 (tests).
+
+## 13. IMGT gapped strings = ground truth numbering of all domain targets
+
+The `gapped` column of `c_domains.tsv` is the IMGT gapped C-DOMAIN alignment: one column per slot of the IMGT numbering, a
+dot where the domain has no residue (trailing dots omitted). Slots in column order: 1.8-1.1, 1-15, 15.1-15.3, 16-31, 34-45,
+45.1-45.7, 77-84, 84.1-84.7, 85.7-85.1, 85-96, 96.1-96.2, 97-128 (129, 130, ... for CHS) = 129 columns. So the slot of a
+residue is its column (`riot_na/schemes/imgt_gapped.py`, `decode_gapped(gapped, label)`).
+
+* H-CH2 of IGHA/IGHD starts with hinge residues before the domain columns (read as hinge when that puts C23/C104 in place).
+* Checks: all 222 targets decode and reproduce their sequence; the decoded positions equal the IMGT-derived whole-gene mapping
+  of the human `*01` domains (IGHG1/3/4 CH1/CH2, IGKC, IGLC2: identical; IGHG2 CH2 1.4-1.6 and CH3 38, IGLC1/3 1.4-1.5 differ;
+  CHS 129/130 exist only in the gapped strings). Partial records (mostly dots) and a few alleles lacking a cysteine (e.g.
+  IGKC*02 C104 -> G) fail the cysteine check and are not used for training.
+* **Evaluation of the HMM against this truth (residue label agreement):** the first HMM (rows from 10 germlines + self-training)
+  agreed for 0.93 (human) / 0.88 (mouse) / 0.88 (alpaca) of residues, worst IGHD CH3 0.58, IGHM CH1/CH2 0.61 - the earlier
+  "coverage / C23&C104" metrics overstated it. Trained on the gapped rows: in-sample 0.998 / 0.997 / 0.951; **leave-one-species-out**
+  (train on the other two species) 0.983 / 0.950 / 0.939. Other emission strengths (8, 16, 40) or background pseudocounts were not better.

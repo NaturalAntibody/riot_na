@@ -117,12 +117,17 @@ used for tuning are not in the repo.
    (the id separator is `|` which prefiltering splits on; hence `GeneAA.names`). Isoform consistency across domains
    (e.g. CH1 says IGHG1, CH3 says IGHG3) is not checked/reported.
 5. **Numbering of C domains is human only for SSW/EU/Kabat**; mouse and alpaca have no whole-gene mapping, so only the profile
-   engine (IMGT) numbers them. EU/Kabat are not available through the profile engine.
+   engine (IMGT) numbers them. EU/Kabat are not available through the profile engine, and EU/Kabat are defined on human
+   sequences only (a mouse/alpaca mapping could only be derived from a human reference, approximately).
+   The IMGT numbering of every target (all species) IS available: the `gapped` column, decoded by
+   `riot_na/schemes/imgt_gapped.py` (implementation.md §13). It is used as HMM training data and as ground truth.
 6. **Divergent isotype ends (SSW):** coverage lower for IGHE CH2 (67/107), IGHD CH3 (69/108), IGHM CH2 (94/112); over 115 human
    targets: numbered 0.95, C23 0.93, C104 0.92. Profile engine: 0.95-0.99.
-7. **HMM rows are small for the reference part:** CH1 4, CH2 4, CH3 4, CL 6 numbered rows from the 10 mapped human genes,
-   expanded by self-training (`expand_rows`, 2 rounds, 0.85 coverage) to 51/59/71/19 rows. Expansion uses the same targets
-   that are then evaluated -> the 1.00 cysteine figure is in-sample. Held-out evaluation (e.g. leave-one-species-out) not done.
+7. **HMM rows = IMGT gapped numbering of the targets** (CH1 49, CH2 57, CH3 75, CL 19 unique rows). Residue label agreement with
+   IMGT: in-sample 0.998 (human) / 0.997 (mouse) / 0.951 (alpaca); leave-one-species-out 0.983 / 0.950 / 0.939 (tested in
+   `tests/test_c_domains.py`, > 0.9). Earlier coverage and C23&C104 numbers were misleading (the first self-trained model agreed
+   with IMGT for only 0.88-0.93 of residues). Records that are partial or lack a conserved cysteine are not used for training;
+   the CHS tail (129+) and hinge residues of IGHA/IGHD H-CH2 are not modelled. Alpaca is the weakest (21 targets).
 8. **HMM tuning is empirical** (sweeps over emission strength, truncation costs, pseudocounts on domain targets >= 90 aa).
    `flank_cost` 1.0 and `max_insert_extension` 0.2 were set to fix IGHG3 (62 aa hinge) and leading insertions; other long
    linkers/repeats resembling a domain start may still be mis-absorbed. No insert state after position 1 by design.
@@ -159,6 +164,6 @@ poetry run pytest tests/test_c_domains.py -p no:icdiff --color=no -q     # ~90 s
 poetry run pytest                                                         # full suite (~100 s)
 poetry run pre-commit run --all-files
 poetry run python -m notebooks.data_processing.imgt_c_domains            # rebuild c_domains.tsv
-poetry run python -m notebooks.data_processing.c_domain_profiles         # rebuild HMM rows (after c_domains.tsv)
+poetry run python -m notebooks.data_processing.c_domain_profiles         # rebuild HMM rows from the gapped strings (after c_domains.tsv)
 python c_domain_alignment/compare_therapeutics.py                         # A vs B on therapeutics (writes .tsv next to it)
 ```

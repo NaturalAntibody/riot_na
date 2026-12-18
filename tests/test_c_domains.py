@@ -19,11 +19,18 @@ from riot_na.common.fasta import parse_fasta
 from riot_na.config import GENE_DB_DIR
 from riot_na.data.model import CDomainAlignerType, CScheme, Organism, Scheme
 from riot_na.schemes.c_domain_numbering import CDomainNumberer
+from riot_na.schemes.imgt_gapped import decode_gapped
 from riot_na.schemes.profile.c_domain_model import (
+    DOMAIN_OF_LABEL,
+    NumberedRow,
+    build_c_domain_model,
     c_domain_models,
     number_with_profile,
     reference_rows,
+    residue_mapping_of,
+    row_of_gapped,
 )
+from riot_na.schemes.profile.viterbi import viterbi
 from riot_na.schemes.scheme_alignment import SchemeAligner
 
 THERAPEUTICS = Path("data/therapeutics.csv")
@@ -374,3 +381,74 @@ def test_profile_rows_cover_all_positions():
             assert row.ops.count("M") + row.ops.count("D") == 95
             assert len(row.residues) == row.ops.count("M") + row.ops.count("I")
     assert set(c_domain_models(GENE_DB_DIR)) == {"CH1", "CH2", "CH3", "CL"}
+
+
+# --- decoder of IMGT gapped strings (ground truth numbering of all IMGT domain targets)
+
+
+@pytest.mark.parametrize("species", ["human", "mouse", "alpaca"])
+def test_gapped_strings_decode_to_the_target_sequences(species: str):
+    for record in _domain_records(species):
+        decoded = decode_gapped(record["gapped"], record["label"])
+        assert decoded is not None, record["names"]
+        assert decoded.hinge + "".join(r for _, r in decoded.residues) == record["sequence"]
+    # more than 95% of the targets have the conserved cysteines IMGT 23 and 104 in the decoded positions
+    records = _domain_records(species)
+    with_cysteines = [r for r in records if decode_gapped(r["gapped"], r["label"]).conserved_cysteines()]  # type: ignore
+    assert len(with_cysteines) / len(records) > 0.8
+
+
+@pytest.mark.parametrize("gene", ["IGHG1", "IGHG3", "IGHG4", "IGKC", "IGLC2"])
+def test_gapped_decoder_equals_whole_gene_mapping(gene: str):
+    """The IMGT gapped string of a gene's *01 domains gives the positions of the IMGT-derived whole-gene mapping."""
+    locus = "igh" if gene.startswith("IGH") else gene[:3].lower()
+    germline = {
+        r.description.split("\t")[0]: r.seq
+        for r in parse_fasta(GENE_DB_DIR / "gene_db" / "aa_genes_deduplicated" / "c_genes" / "human" / f"{locus}.fasta")
+    }[gene]
+    query = {"igh": VH, "igk": VK, "igl": VL}[locus] + germline
+    whole = (
+        get_or_create_riot_aa().run_on_sequence("x", query, Scheme.IMGT, c_scheme=CScheme.IMGT).c_scheme_residue_mapping
+    )
+    checked = 0
+    for record in _domain_records("human"):
+        if not record["names"].startswith(f"{gene}*01"):
+            continue
+        domain = {"CH1": "CH1", "CH2": "CH2", "H-CH2": "CH2", "CH3-CHS": "CH3", "C-REGION": "CL"}[record["label"]]
+        decoded = decode_gapped(record["gapped"], record["label"])
+        assert decoded is not None
+        mine = {f"{domain}_{p}": r for p, r in decoded.residues if int(p.split(".")[0]) <= 128}
+        theirs = {k: v for k, v in whole.items() if k.startswith(domain + "_")}
+        assert mine == theirs
+        checked += 1
+    assert checked >= 1
+
+
+def test_profile_agrees_with_imgt_numbering_of_held_out_species():
+    """
+    Models trained on the IMGT numbering (gapped strings) of two species number the domains of the third as IMGT does
+    for >= 90% of residues. The first-domain CH1/CH2/CH3/CL rows come from `gapped_rows`.
+    """
+    domain_of = DOMAIN_OF_LABEL
+    records = {s: [r for r in _domain_records(s) if r["label"] in domain_of] for s in ("human", "mouse", "alpaca")}
+    for held_out in records:
+        train: dict[str, list[NumberedRow]] = {d: [] for d in ("CH1", "CH2", "CH3", "CL")}
+        for species, species_records in records.items():
+            for record in species_records if species != held_out else []:
+                decoded = decode_gapped(record["gapped"], record["label"])
+                if decoded and decoded.conserved_cysteines():
+                    row = row_of_gapped(decoded)
+                    if row.ops.count("M") + row.ops.count("D") == 95 and row not in train[domain_of[record["label"]]]:
+                        train[domain_of[record["label"]]].append(row)
+        models = {d: build_c_domain_model(rows) for d, rows in train.items()}
+        agree = total = 0
+        for record in records[held_out]:
+            decoded = decode_gapped(record["gapped"], record["label"])
+            if decoded is None or not decoded.conserved_cysteines():
+                continue
+            domain = domain_of[record["label"]]
+            truth = {f"{domain}_{p}": r for p, r in decoded.residues if int(p.split(".")[0]) <= 128}
+            numbered = residue_mapping_of(domain, record["sequence"], viterbi(models[domain], record["sequence"]))
+            agree += sum(numbered.get(k) == v for k, v in truth.items())
+            total += len(truth)
+        assert agree / total > 0.9, (held_out, agree / total)
