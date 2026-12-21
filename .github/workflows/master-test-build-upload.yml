@@ -266,5 +266,17 @@ jobs:
           rm -rf dist/junit/
           rm -f dist/coverage.xml
           rm -rf dist/htmlcov/
+      - name: Check if version already exists on PyPI
+        id: pypi-check
+        run: |
+          version=$(grep -m1 '^version = ' pyproject.toml | cut -d'"' -f2)
+          status=$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/riot-na/${version}/json")
+          if [ "$status" = "200" ]; then
+            echo "riot-na ${version} already exists on PyPI, skipping upload"
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Publish package distributions to PyPI
+        if: steps.pypi-check.outputs.exists != 'true'
         uses: pypa/gh-action-pypi-publish@release/v1
